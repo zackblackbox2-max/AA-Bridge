@@ -34,6 +34,17 @@ object AppSettings {
         return RememberedCar(withoutAddress(p.getString("wireless_car_name", null) ?: address), address)
     }
 
+    /** Ask Android to join the car's hotspot instead of waiting for it to switch. Off by default. */
+    fun switchWifi(context: Context): Boolean = prefs(context).getBoolean("switch_wifi", false)
+
+    fun setSwitchWifi(context: Context, on: Boolean) = prefs(context).edit().putBoolean("switch_wifi", on).apply()
+
+    /** The car hotspot's network name, recorded from a session that worked; null until then. */
+    fun wirelessSsid(context: Context): String? = prefs(context).getString("wireless_ssid", null)
+
+    fun setWirelessSsid(context: Context, ssid: String?) =
+        prefs(context).edit().putString("wireless_ssid", ssid).apply()
+
     fun setWirelessCar(context: Context, car: RememberedCar?) = prefs(context).edit()
         .putString("wireless_car_name", car?.name).putString("wireless_car_address", car?.address).apply()
 
