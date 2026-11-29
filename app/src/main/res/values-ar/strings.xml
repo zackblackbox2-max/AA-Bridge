@@ -98,6 +98,8 @@
     <string name="tile_link">الاتصال</string>
     <string name="link_wireless_short">لاسلكي</string>
     <string name="link_cable_short">كابل</string>
+    <string name="settings_wifi_switch">التبديل إلى شبكة السيارة</string>
+    <string name="settings_wifi_switch_hint">يطلب من أندرويد الاتصال بنقطة اتصال السيارة بدل انتظار التبديل. ستنقطع شبكتك الأخرى أثناء الاتصال. اتصل يدويًا مرة أولى ليُحفظ اسم الشبكة.</string>
     <string name="cancel">إلغاء</string>
     <string name="settings_bt_title">الاتصال عند ركوب السيارة</string>
     <string name="settings_bt_off">يبدأ الاتصال اللاسلكي تلقائيًا عند اتصال هاتفك ببلوتوث السيارة.</string>
