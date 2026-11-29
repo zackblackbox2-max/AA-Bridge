@@ -39,33 +39,41 @@ object CarCompanion {
     @SuppressLint("MissingPermission")
     fun associated(context: Context): RememberedCar? = runCatching {
         manager(context)?.myAssociations?.firstOrNull()?.let { info ->
-            RememberedCar(info.displayName?.toString() ?: info.deviceMacAddress?.toString() ?: "car", address(info) ?: return@let null)
+            RememberedCar(info.displayName?.toString() ?: info.deviceMacAddress?.toString() ?: "car", macOf(info) ?: return@let null)
         }
     }.getOrNull()
 
-    private fun address(info: AssociationInfo): String? = info.deviceMacAddress?.toString()
+    private fun macOf(info: AssociationInfo): String? = info.deviceMacAddress?.toString()
 
     /**
-     * Opens the system's device picker. [onPending] gets the chooser to launch; the association
-     * itself arrives at [onCreated] once the driver picks the car.
+     * Associates one already-chosen device, by address.
+     *
+     * An unfiltered request makes the system scan, and a head unit that is paired but not in
+     * pairing mode never shows up in that scan -- so the driver picks from the paired list first
+     * and this only confirms that one device.
+     *
+     * [onPending] gets the dialog to launch; [onCreated] arrives once the driver confirms.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun associate(
         context: Context,
+        address: String,
         onPending: (IntentSender) -> Unit,
         onCreated: (RememberedCar) -> Unit,
         onFailed: (CharSequence?) -> Unit,
     ) {
         val cdm = manager(context) ?: return onFailed("no companion service")
         val request = AssociationRequest.Builder()
-            .addDeviceFilter(BluetoothDeviceFilter.Builder().build())
-            .setSingleDevice(false)
+            .addDeviceFilter(BluetoothDeviceFilter.Builder().setAddress(address).build())
+            .setSingleDevice(true)
             .build()
-        cdm.associate(request, context.mainExecutor, object : CompanionDeviceManager.Callback() {
+        DiagnosticLogger(context, "wireless").log("companion: asking to associate $address")
+        runCatching {
+            cdm.associate(request, context.mainExecutor, object : CompanionDeviceManager.Callback() {
             override fun onAssociationPending(intentSender: IntentSender) = onPending(intentSender)
 
             override fun onAssociationCreated(associationInfo: AssociationInfo) {
-                val mac = address(associationInfo)
+                val mac = macOf(associationInfo)
                 if (mac == null) {
                     onFailed("no address")
                     return
@@ -74,8 +82,15 @@ object CarCompanion {
                 onCreated(RememberedCar(associationInfo.displayName?.toString() ?: mac, mac))
             }
 
-            override fun onFailure(error: CharSequence?) = onFailed(error)
-        })
+            override fun onFailure(error: CharSequence?) {
+                DiagnosticLogger(context, "wireless").log("companion: association failed ($error)")
+                onFailed(error)
+            }
+            })
+        }.onFailure {
+            DiagnosticLogger(context, "wireless").log("companion: associate threw ($it)")
+            onFailed(it.message)
+        }
     }
 
     /**
@@ -94,7 +109,9 @@ object CarCompanion {
     /** Re-arms the watch after a reboot or a reinstall; harmless when already watching. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun observeAssociated(context: Context) {
-        associated(context)?.let { observe(context, it.address) }
+        val car = associated(context)
+        if (car == null) DiagnosticLogger(context, "wireless").log("companion: no association yet")
+        else observe(context, car.address)
     }
 
     /** Drops every association, which also stops the watch. */
