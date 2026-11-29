@@ -72,8 +72,7 @@ class Queued(val bytes: ByteArray, val video: Boolean = true) {
 interface MirrorHost {
     fun onCaptureConfig(config: CaptureConfig)
     fun onStartVideo(): Boolean
-    /** One finger's DOWN/MOVE/UP; [slot] tells the car's fingers apart. */
-    fun onTouch(action: Int, x: Int, y: Int, slot: Int)
+    fun onTouch(action: Int, x: Int, y: Int)
     fun onKey(key: Int)
     fun onDataStreamOpen(stream: MirrorStream)
     fun onDataStreamClosed(stream: MirrorStream)
@@ -155,14 +154,12 @@ class MirrorControlChannel(
                 val evType = bb.short.toInt()
                 val x = bb.short.toInt()
                 val y = bb.short.toInt()
-                val slot = bb.short.toInt() and 0xFFFF
+                bb.short // slot
                 val key = bb.short.toInt() and 0xFFFF
                 when (evType) {
-                    // DOWN and UP only: a MOVE log would flood the file. The slot is the whole
-                    // question for pinch -- a unit that only ever sends slot 0 has one finger.
-                    1 -> { logger.log("car touch UP slot=$slot"); host.onTouch(MotionEvent.ACTION_UP, x, y, slot) }
-                    2 -> { logger.log("car touch DOWN slot=$slot"); host.onTouch(MotionEvent.ACTION_DOWN, x, y, slot) }
-                    3 -> host.onTouch(MotionEvent.ACTION_MOVE, x, y, slot)
+                    1 -> host.onTouch(MotionEvent.ACTION_UP, x, y)
+                    2 -> host.onTouch(MotionEvent.ACTION_DOWN, x, y)
+                    3 -> host.onTouch(MotionEvent.ACTION_MOVE, x, y)
                     4 -> host.onKey(key)
                 }
             }
