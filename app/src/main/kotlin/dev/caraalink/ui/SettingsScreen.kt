@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.caraalink.R
 import dev.caraalink.settings.SettingsActivity
-import dev.caraalink.update.UpdateChecker
 import dev.caraalink.wireless.CarBluetooth
 import dev.caraalink.wireless.CarCompanion
 import dev.caraalink.wireless.RememberedCar
@@ -84,9 +83,6 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit) 
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
         DashGroup {
-            SettingsRow(rememberVectorPainter(Icons.Rounded.Refresh), stringResource(R.string.settings_updates)) {
-                UpdateChecker.checkNow(context, manual = true)
-            }
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onHelp)
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onAbout)
             SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced)) {
