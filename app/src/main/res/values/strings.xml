@@ -108,6 +108,8 @@
     <string name="settings_bt_off">Starts the wireless connection by itself when your phone joins the car\'s Bluetooth.</string>
     <string name="settings_bt_on">Starts when your phone joins %1$s. Keep the car screen on its phone-link page.</string>
     <string name="bt_pick_title">Which one is your car?</string>
+    <string name="settings_wifi_switch">Switch Wi-Fi to the car</string>
+    <string name="settings_wifi_switch_hint">Asks Android to join the car hotspot instead of waiting for it to switch. Your other Wi-Fi drops while connected. Connect by hand once first, so the network name is known.</string>
     <string name="settings_bt_needs_permission">Bluetooth permission is needed to see your paired devices.</string>
     <string name="settings_bt_no_association">Android would not register the car as a companion device (%1$s). It will still connect when you open the app.</string>
     <string name="bt_pick_empty">No paired Bluetooth devices. Pair your phone with the car first.</string>
