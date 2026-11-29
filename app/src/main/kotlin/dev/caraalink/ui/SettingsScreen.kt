@@ -1,8 +1,11 @@
 package dev.caraalink.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -56,6 +59,7 @@ import dev.caraalink.R
 import dev.caraalink.settings.SettingsActivity
 import dev.caraalink.update.UpdateChecker
 import dev.caraalink.wireless.CarBluetooth
+import dev.caraalink.wireless.CarCompanion
 import dev.caraalink.wireless.RememberedCar
 
 /** Page with a back arrow and a title; Settings, Help and About share it. */
@@ -115,21 +119,40 @@ private fun WirelessCarRow() {
     }
 }
 
+/** The car as the system has it (an association) or as this app saved it (a paired device). */
+private fun currentCar(context: Context, canAssociate: Boolean): RememberedCar? =
+    if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.associated(context)
+    else AppSettings.carBluetooth(context)
+
 /** Connect by itself when the phone joins the car's Bluetooth: on once a paired device is chosen as the car. */
 @Composable
 private fun BluetoothConnectRow() {
     val context = LocalContext.current
-    var device by remember { mutableStateOf(AppSettings.carBluetooth(context)) }
+    // An association is the only route by which the car turning up may start the link itself;
+    // the paired-device list below is the fallback for phones that can't associate.
+    val canAssociate = CarCompanion.isSupported(context)
+    var device by remember { mutableStateOf(currentCar(context, canAssociate)) }
     var choices by remember { mutableStateOf<List<RememberedCar>?>(null) }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        // The association is saved by the system; this only refreshes what the row shows.
+        device = currentCar(context, canAssociate)
+    }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) choices = CarBluetooth.paired(context)
     }
     val set: (Boolean) -> Unit = { on ->
         when {
             !on -> {
+                if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.forget(context)
                 AppSettings.setCarBluetooth(context, null)
                 device = null
             }
+            canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> CarCompanion.associate(
+                context,
+                onPending = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
+                onCreated = { car -> device = car },
+                onFailed = { },
+            )
             CarBluetooth.hasPermission(context) -> choices = CarBluetooth.paired(context)
             else -> askPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
         }
