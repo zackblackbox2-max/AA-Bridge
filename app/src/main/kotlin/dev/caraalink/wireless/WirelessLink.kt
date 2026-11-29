@@ -184,7 +184,8 @@ class WirelessLink(
         if (gateway == 0) return null
         val ip = "${gateway and 0xFF}.${(gateway shr 8) and 0xFF}.${(gateway shr 16) and 0xFF}.${(gateway shr 24) and 0xFF}"
         // The network's own name is what the driver recognises; the address still carries the IP to reach.
-        return NearbyDevice(ssid() ?: "Car Wi-Fi ($ip)", SOFTAP_PREFIX + ip, true)
+        // The network name, never the address: an IP tells the driver nothing and looks like a fault.
+        return NearbyDevice(ssid() ?: GENERIC_CAR_WIFI, SOFTAP_PREFIX + ip, true)
     }
 
     /**
@@ -259,6 +260,9 @@ class WirelessLink(
 
         /** Marks a synthetic SoftAP entry; the rest of the address is the car's IPv4 gateway. */
         const val SOFTAP_PREFIX = "softap:"
+
+        /** Shown when Android withholds the network name. */
+        const val GENERIC_CAR_WIFI = "Car Wi-Fi"
 
         /** The phone's own address on the Wi-Fi Direct interface, so the hello leaves through it. */
         fun p2pAddress(): Inet4Address? = runCatching {
