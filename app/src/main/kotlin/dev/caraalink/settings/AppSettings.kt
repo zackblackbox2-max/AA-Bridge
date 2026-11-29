@@ -31,7 +31,7 @@ object AppSettings {
     fun wirelessCar(context: Context): RememberedCar? {
         val p = prefs(context)
         val address = p.getString("wireless_car_address", null) ?: return null
-        return RememberedCar(p.getString("wireless_car_name", null) ?: address, address)
+        return RememberedCar(withoutAddress(p.getString("wireless_car_name", null) ?: address), address)
     }
 
     fun setWirelessCar(context: Context, car: RememberedCar?) = prefs(context).edit()
@@ -42,6 +42,10 @@ object AppSettings {
      * wirelessly when the phone joins it" (dev.caraalink.wireless.CarBluetoothReceiver);
      * null is off.
      */
+    /** Cars remembered by an earlier build carry the gateway in their name; it is never shown now. */
+    private fun withoutAddress(name: String): String =
+        if (name.startsWith("Car Wi-Fi (")) "Car Wi-Fi" else name
+
     fun carBluetooth(context: Context): RememberedCar? {
         val p = prefs(context)
         val address = p.getString("car_bt_address", null) ?: return null
