@@ -158,8 +158,10 @@ class MirrorControlChannel(
                 val slot = bb.short.toInt() and 0xFFFF
                 val key = bb.short.toInt() and 0xFFFF
                 when (evType) {
-                    1 -> host.onTouch(MotionEvent.ACTION_UP, x, y, slot)
-                    2 -> host.onTouch(MotionEvent.ACTION_DOWN, x, y, slot)
+                    // DOWN and UP only: a MOVE log would flood the file. The slot is the whole
+                    // question for pinch -- a unit that only ever sends slot 0 has one finger.
+                    1 -> { logger.log("car touch UP slot=$slot"); host.onTouch(MotionEvent.ACTION_UP, x, y, slot) }
+                    2 -> { logger.log("car touch DOWN slot=$slot"); host.onTouch(MotionEvent.ACTION_DOWN, x, y, slot) }
                     3 -> host.onTouch(MotionEvent.ACTION_MOVE, x, y, slot)
                     4 -> host.onKey(key)
                 }
