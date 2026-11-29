@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Reading the paired devices, to choose which one is the car, before Android 12. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- The car as a companion device: the one route by which its turning up may start the link itself. -->
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <!-- Installing the downloaded update APK ourselves (instead of just
          opening the release page and making the user do it) needs this on
          API 26+, same as any app distributed outside the Play Store. -->
@@ -94,6 +98,17 @@
 
         <!-- The car's Bluetooth connecting starts the wireless link. ACL_CONNECTED is a protected
              broadcast, so being exported lets the system deliver it without letting apps fake it. -->
+        <!-- Woken by the system when the associated car appears. BIND_COMPANION_DEVICE_SERVICE means
+             only the system can bind it, which is why it is exported. -->
+        <service
+            android:name=".wireless.CarCompanionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".wireless.CarBluetoothReceiver"
             android:exported="true">
