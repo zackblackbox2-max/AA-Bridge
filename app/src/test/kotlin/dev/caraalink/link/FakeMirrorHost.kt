@@ -19,11 +19,8 @@ class FakeMirrorHost(private val startVideoResult: Boolean = true) : MirrorHost 
         return startVideoResult
     }
 
-    val slots = mutableListOf<Int>()
-
-    override fun onTouch(action: Int, x: Int, y: Int, slot: Int) {
+    override fun onTouch(action: Int, x: Int, y: Int) {
         touches.add(Triple(action, x, y))
-        slots.add(slot)
     }
 
     override fun onKey(key: Int) {
