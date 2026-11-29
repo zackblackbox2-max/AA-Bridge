@@ -113,7 +113,27 @@ private fun WirelessCarRow() {
             },
         )
         BluetoothConnectRow()
+        SwitchWifiRow()
     }
+}
+
+/** Ask Android to join the car's hotspot rather than waiting for it to leave the current network. */
+@Composable
+private fun SwitchWifiRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(AppSettings.switchWifi(context)) }
+    val set: (Boolean) -> Unit = { value ->
+        on = value
+        AppSettings.setSwitchWifi(context, value)
+    }
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text(stringResource(R.string.settings_wifi_switch), style = MaterialTheme.typography.bodyLarge) },
+        supportingContent = { Text(stringResource(R.string.settings_wifi_switch_hint)) },
+        leadingContent = { Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Switch(checked = on, onCheckedChange = set) },
+        modifier = Modifier.clickable { set(!on) },
+    )
 }
 
 /** The car as the system has it (an association) or as this app saved it (a paired device). */
