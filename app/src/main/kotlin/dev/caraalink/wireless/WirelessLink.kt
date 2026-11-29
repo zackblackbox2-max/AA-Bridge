@@ -193,7 +193,7 @@ class WirelessLink(
      * it returns "<unknown ssid>" without the location permission Wi-Fi Direct already needs.
      */
     @Suppress("DEPRECATION")
-    private fun ssid(): String? {
+    internal fun ssid(): String? {
         val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
         val raw = runCatching { wifi.connectionInfo?.ssid }.getOrNull()?.trim('"')?.trim() ?: return null
         return raw.takeIf { it.isNotBlank() && !it.startsWith("<unknown") && it != "0x" }
