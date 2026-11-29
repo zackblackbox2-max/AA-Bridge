@@ -54,6 +54,46 @@ object CarBluetooth {
      */
     internal fun canSearchFromBackground(sdk: Int): Boolean = sdk < Build.VERSION_CODES.R || sdk >= Build.VERSION_CODES.TIRAMISU
 
+    /**
+     * Starts the wireless search for a car that just turned up. Called from the ACL_CONNECTED
+     * receiver and from [CarCompanionService]; only the latter is normally allowed to start a
+     * foreground service from the background, so the refusal here is the expected path for the
+     * receiver and falls back to a notification.
+     */
+    fun startSearch(context: Context, carName: String) {
+        val log = DiagnosticLogger(context, "wireless")
+        val start = Intent(context, UsbLinkForegroundService::class.java)
+            .setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)
+            .putExtra(UsbLinkForegroundService.EXTRA_AUTO, true)
+        try {
+            context.startForegroundService(start)
+            log.log("wireless search started for '$carName'")
+        } catch (e: Exception) {
+            log.log("background start refused ($e) -- asking for a tap")
+            notifyTapToConnect(context, carName)
+        }
+    }
+
+    /** One tap opens the app, which connects by itself, for when Android refuses the background start. */
+    fun notifyTapToConnect(context: Context, carName: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannel(
+            NotificationChannel(TAP_CHANNEL_ID, context.getString(R.string.fgs_channel), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(context, TAP_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bridge)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.wireless_open_to_reconnect, carName))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { manager.notify(TAP_NOTIFICATION_ID, n) }
+    }
+
+    private const val TAP_CHANNEL_ID = "car_nearby"
+    private const val TAP_NOTIFICATION_ID = 6
+
     /** Paired devices can be read without asking up to Android 11; from 12 it takes Nearby devices. */
     fun hasPermission(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
@@ -85,42 +125,18 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         if (!CarBluetooth.shouldStart(car.address, device?.address, canConnect)) return
 
         val log = DiagnosticLogger(context, "wireless")
+        // An association does this properly, through CarCompanionService, where a background start
+        // is allowed. Acting here as well would race it for the same session.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && CarCompanion.associated(context) != null) {
+            log.log("car Bluetooth connected -- leaving it to the companion association")
+            return
+        }
         if (!CarBluetooth.canSearchFromBackground(Build.VERSION.SDK_INT)) {
             log.log("car Bluetooth connected -- this Android version can't scan from the background, asking for a tap")
-            notifyTapToConnect(context, wirelessCar?.name ?: car.name)
+            CarBluetooth.notifyTapToConnect(context, wirelessCar?.name ?: car.name)
             return
         }
         log.log("car Bluetooth connected -- starting the wireless search")
-        val start = Intent(context, UsbLinkForegroundService::class.java)
-            .setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)
-            .putExtra(UsbLinkForegroundService.EXTRA_AUTO, true)
-        try {
-            context.startForegroundService(start)
-        } catch (e: Exception) {
-            // Android can refuse a service start from the background; one tap on a notification does it instead.
-            log.log("background start refused ($e) -- asking for a tap")
-            notifyTapToConnect(context, wirelessCar?.name ?: car.name)
-        }
-    }
-
-    private fun notifyTapToConnect(context: Context, carName: String) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, context.getString(R.string.fgs_channel), NotificationManager.IMPORTANCE_DEFAULT),
-        )
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_bridge)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.wireless_open_to_reconnect, carName))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        runCatching { manager.notify(NOTIFICATION_ID, n) }
-    }
-
-    private companion object {
-        const val CHANNEL_ID = "car_nearby"
-        const val NOTIFICATION_ID = 6
+        CarBluetooth.startSearch(context, wirelessCar?.name ?: car.name)
     }
 }
