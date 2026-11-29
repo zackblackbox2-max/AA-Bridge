@@ -104,7 +104,9 @@ object CarCompanion {
         val cdm = manager(context) ?: return
         runCatching {
             for (info in cdm.myAssociations) {
-                runCatching { cdm.stopObservingDevicePresence(info.deviceMacAddress?.toString() ?: continue) }
+                // Pulled out of the lambda: Kotlin treats `continue` inside an inline lambda as experimental.
+                val mac = info.deviceMacAddress?.toString()
+                if (mac != null) runCatching { cdm.stopObservingDevicePresence(mac) }
                 cdm.disassociate(info.id)
             }
         }
