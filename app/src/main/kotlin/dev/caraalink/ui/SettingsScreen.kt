@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -121,8 +122,13 @@ private fun WirelessCarRow() {
 
 /** The car as the system has it (an association) or as this app saved it (a paired device). */
 private fun currentCar(context: Context, canAssociate: Boolean): RememberedCar? =
-    if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.associated(context)
-    else AppSettings.carBluetooth(context)
+    (if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.associated(context) else null)
+        ?: AppSettings.carBluetooth(context)
+
+/** What the picker needs: pairing names on 12+, and scanning, which the companion dialog does even for a paired device. */
+private fun btPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+    else emptyArray()
 
 /** Connect by itself when the phone joins the car's Bluetooth: on once a paired device is chosen as the car. */
 @Composable
@@ -134,11 +140,30 @@ private fun BluetoothConnectRow() {
     var device by remember { mutableStateOf(currentCar(context, canAssociate)) }
     var choices by remember { mutableStateOf<List<RememberedCar>?>(null) }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        // The association is saved by the system; this only refreshes what the row shows.
+        // The system saves the association; arm the watch here too, in case onAssociationCreated
+        // never reached us because this screen was recreated behind the dialog.
+        if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.observeAssociated(context)
         device = currentCar(context, canAssociate)
     }
-    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) choices = CarBluetooth.paired(context)
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) choices = CarBluetooth.paired(context)
+        else Toast.makeText(context, context.getString(R.string.settings_bt_needs_permission), Toast.LENGTH_LONG).show()
+    }
+    // Picked from the paired list, then confirmed as a companion -- the association is what lets the
+    // car's arrival start the link without the app being opened.
+    val pick: (RememberedCar) -> Unit = { choice ->
+        AppSettings.setCarBluetooth(context, choice)
+        device = choice
+        choices = null
+        if (canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            CarCompanion.associate(
+                context,
+                choice.address,
+                onPending = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
+                onCreated = { car -> device = car },
+                onFailed = { why -> Toast.makeText(context, context.getString(R.string.settings_bt_no_association, why ?: "?"), Toast.LENGTH_LONG).show() },
+            )
+        }
     }
     val set: (Boolean) -> Unit = { on ->
         when {
@@ -147,14 +172,8 @@ private fun BluetoothConnectRow() {
                 AppSettings.setCarBluetooth(context, null)
                 device = null
             }
-            canAssociate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> CarCompanion.associate(
-                context,
-                onPending = { sender -> chooser.launch(IntentSenderRequest.Builder(sender).build()) },
-                onCreated = { car -> device = car },
-                onFailed = { },
-            )
             CarBluetooth.hasPermission(context) -> choices = CarBluetooth.paired(context)
-            else -> askPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            else -> askPermission.launch(btPermissions())
         }
     }
     ListItem(
@@ -179,11 +198,7 @@ private fun BluetoothConnectRow() {
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             headlineContent = { Text(choice.name) },
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                AppSettings.setCarBluetooth(context, choice)
-                                device = choice
-                                choices = null
-                            },
+                            modifier = Modifier.fillMaxWidth().clickable { pick(choice) },
                         )
                     }
                 }
