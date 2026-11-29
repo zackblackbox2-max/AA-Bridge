@@ -34,6 +34,7 @@ import dev.caraalink.diagnostics.DiagnosticLogger
 import dev.caraalink.link.QdTransport
 import dev.caraalink.link.SocketTransport
 import dev.caraalink.wireless.CarHello
+import dev.caraalink.wireless.CarWifi
 import dev.caraalink.wireless.CarMatch
 import dev.caraalink.wireless.NearbyDevice
 import dev.caraalink.wireless.RememberedCar
@@ -357,6 +358,7 @@ class UsbLinkForegroundService : Service() {
         }
         startWirelessSession()
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
+        requestCarWifi(target)
         autoSearch = auto
         // The head unit is still booting when Bluetooth connects, and the driver has yet to open its phone-link page.
         armWirelessTimeout(if (auto) AUTO_SEARCH_TIMEOUT_MS else SEARCH_TIMEOUT_MS) { endWireless(WirelessPhase.NOT_FOUND) }
@@ -464,6 +466,10 @@ class UsbLinkForegroundService : Service() {
         wirelessStreamed = true
         quickRetries = 0
         AppSettings.setWirelessCar(this, target)
+        // Recorded from a session that actually worked, so the Wi-Fi request below has a name to ask for.
+        if (target.address.startsWith(WirelessLink.SOFTAP_PREFIX)) {
+            wirelessLink?.ssid()?.let { AppSettings.setWirelessSsid(this, it) }
+        }
         ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.IDLE, suggestion = null) }
         wirelessLog.log("streaming to '${target.name}' -- remembered")
     }
@@ -528,6 +534,25 @@ class UsbLinkForegroundService : Service() {
         }
     }
 
+    /**
+     * With the setting on, asks Android to join the car's hotspot rather than waiting for it to
+     * leave whatever network it is on. Only for a SoftAP car whose network name a working session
+     * has already recorded; the scan loop runs regardless, so this only ever shortens the wait.
+     */
+    private fun requestCarWifi(target: RememberedCar) {
+        if (!target.address.startsWith(WirelessLink.SOFTAP_PREFIX)) return
+        if (!AppSettings.switchWifi(this) || !CarWifi.isAvailable()) return
+        val ssid = AppSettings.wirelessSsid(this) ?: run {
+            wirelessLog.log("car Wi-Fi: no network name recorded yet, connect once by hand first")
+            return
+        }
+        if (wirelessLink?.ssid() == ssid) {
+            wirelessLog.log("car Wi-Fi: already on '$ssid'")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) CarWifi.request(this, ssid, wirelessLog) {}
+    }
+
     private fun stopWifiWatch() {
         wifiWatch?.let { runCatching { unregisterReceiver(it) } }
         wifiWatch = null
@@ -543,6 +568,7 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun closeWireless(disconnect: Boolean) {
+        CarWifi.release(this)
         cancelWirelessTimeout()
         wirelessLink?.let {
             if (disconnect) it.disconnect()
