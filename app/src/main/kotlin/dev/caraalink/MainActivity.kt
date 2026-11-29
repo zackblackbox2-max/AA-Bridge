@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
         maybeAutoStartOnAttach(intent)
+        // The system forgets which device it was watching across a reboot or a reinstall.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            runCatching { dev.caraalink.wireless.CarCompanion.observeAssociated(this) }
+        }
         maybeStartAaTls(intent)
         val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP
         setContent {
