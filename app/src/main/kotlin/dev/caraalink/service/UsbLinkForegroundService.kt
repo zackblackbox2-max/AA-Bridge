@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import dev.caraalink.link.CarSession
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -86,6 +87,10 @@ class UsbLinkForegroundService : Service() {
     private var autoSearch = false
     /** True once this service has gone foreground for a car link. */
     private var foregroundStarted = false
+    /** Registered only while a search is held waiting for Wi-Fi to come back. */
+    private var wifiWatch: BroadcastReceiver? = null
+    /** Quick retries used in the current hold chain, so a P2P fault can't spin forever. */
+    private var quickRetries = 0
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
 
@@ -265,6 +270,7 @@ class UsbLinkForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        stopWifiWatch()
         closeWireless(disconnect = true)
         session?.stop()
         session = null
@@ -416,7 +422,7 @@ class UsbLinkForegroundService : Service() {
             armWirelessTimeout(RECONNECT_WINDOW_MS) { endWireless(WirelessPhase.IDLE) }
         }
 
-        override fun onWifiOff() = endWireless(WirelessPhase.WIFI_OFF)
+        override fun onWifiOff() = waitForWifi()
     }
 
     /** Our own name first; CarbitLink's only if the car hasn't connected back within 3 s. */
@@ -456,6 +462,7 @@ class UsbLinkForegroundService : Service() {
         cancelWirelessTimeout()
         reconnectUntil = 0L
         wirelessStreamed = true
+        quickRetries = 0
         AppSettings.setWirelessCar(this, target)
         ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.IDLE, suggestion = null) }
         wirelessLog.log("streaming to '${target.name}' -- remembered")
@@ -471,7 +478,63 @@ class UsbLinkForegroundService : Service() {
         sendHello(host.first, host.second)
     }
 
+    /**
+     * Wi-Fi went off mid-search. Giving up here is what made the driver open the app again: the
+     * service died and nothing was left to notice Wi-Fi returning. Instead the search is held --
+     * the link is torn down, but the service stays up with a receiver watching for Wi-Fi, and
+     * resumes by itself. Bounded, so a driver who turned Wi-Fi off on purpose isn't followed around.
+     */
+    private fun waitForWifi() {
+        val target = wirelessTarget
+        val auto = autoSearch
+        if (target == null) {
+            endWireless(WirelessPhase.WIFI_OFF)
+            return
+        }
+        wirelessLog.log("Wi-Fi off -- holding the search for '${target.name}' until it returns")
+        closeWireless(disconnect = false)
+        ConnectionStateHolder.update { it.copy(wireless = WirelessPhase.WIFI_OFF) }
+        stopWifiWatch()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1) != WifiManager.WIFI_STATE_ENABLED) return
+                wirelessLog.log("Wi-Fi back on -- resuming the search")
+                stopWifiWatch()
+                beginWireless(target, auto = auto)
+            }
+        }
+        wifiWatch = receiver
+        val filter = IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION)
+        // Registered at runtime by a service that is already foreground, so none of the manifest
+        // receiver restrictions apply. NOT_EXPORTED is enough: this only ever comes from the system.
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(receiver, filter)
+        armWirelessTimeout(WIFI_WAIT_MS) {
+            stopWifiWatch()
+            endWireless(WirelessPhase.WIFI_OFF)
+        }
+        // Wi-Fi Direct can report itself off while Wi-Fi is still on, and then no WIFI_STATE_CHANGED
+        // is ever coming. Retry a few times on a timer instead of waiting for a broadcast that won't arrive.
+        val wifiOn = runCatching { getSystemService(WifiManager::class.java)?.isWifiEnabled == true }.getOrDefault(false)
+        if (wifiOn && quickRetries < MAX_QUICK_RETRIES) {
+            quickRetries++
+            wirelessLog.log("Wi-Fi itself is on -- retrying in 5 s (${quickRetries}/$MAX_QUICK_RETRIES)")
+            handler.postDelayed({
+                if (wifiWatch === receiver) {
+                    stopWifiWatch()
+                    beginWireless(target, auto = auto)
+                }
+            }, 5_000L)
+        }
+    }
+
+    private fun stopWifiWatch() {
+        wifiWatch?.let { runCatching { unregisterReceiver(it) } }
+        wifiWatch = null
+    }
+
     private fun endWireless(phase: WirelessPhase) {
+        stopWifiWatch()
         wirelessLog.log("wireless ended: $phase")
         val shown = phaseToShow(phase, autoSearch, wirelessStreamed)
         ConnectionStateHolder.update { it.copy(wireless = shown) }
@@ -655,6 +718,9 @@ class UsbLinkForegroundService : Service() {
         private const val OPEN_TO_RECONNECT_ID = 4
         private const val SEARCH_TIMEOUT_MS = 30_000L
         private const val AUTO_SEARCH_TIMEOUT_MS = 180_000L
+        /** How long a held search waits for Wi-Fi before giving up for good. */
+        private const val WIFI_WAIT_MS = 180_000L
+        private const val MAX_QUICK_RETRIES = 3
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
         private const val HELLO_WAIT_MS = 3_000L
