@@ -35,6 +35,9 @@ object AppSettings {
     }
 
     /** Ask Android to join the car's hotspot instead of waiting for it to switch. Off by default. */
+    /** Each head unit gets its own settings back on connect; see [CarProfiles.onCarConnected]. */
+    fun rememberPerCar(context: Context): Boolean = prefs(context).getBoolean("remember_per_car", true)
+
     fun switchWifi(context: Context): Boolean = prefs(context).getBoolean("switch_wifi", false)
 
     fun setSwitchWifi(context: Context, on: Boolean) = prefs(context).edit().putBoolean("switch_wifi", on).apply()
