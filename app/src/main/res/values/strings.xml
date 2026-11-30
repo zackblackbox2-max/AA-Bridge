@@ -141,4 +141,6 @@
     <string name="drive_wireless">Wireless</string>
     <string name="drive_cable">Cable</string>
     <string name="drive_restarts">%1$d AA restarts</string>
+    <string name="home_car_menu">Car menu</string>
+    <string name="home_car_youtube">Stream on car</string>
 </resources>
