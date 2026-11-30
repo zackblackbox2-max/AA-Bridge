@@ -67,6 +67,11 @@
             android:title="Car profiles"
             android:summary="Save/load video and AA settings per car (screen shape, resolution, fill mode, etc.)" />
         <SwitchPreferenceCompat
+            android:key="remember_per_car"
+            android:title="Remember settings per car"
+            android:summary="Each head unit gets its own video, AA and button settings back when it connects. Nothing to manage; the car names itself."
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
             android:key="video_downscale_720p"
             android:title="Downscale resolution"
             android:summary="Send AA a 720p frame instead of 1080p -- fewer pixels for the same adaptive bitrate to cover, less blocky. Separate from Custom resolution below."
