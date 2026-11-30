@@ -26,6 +26,7 @@ class CarStatusPresentation(
     display: Display,
     private val screen: CarScreen,
     private val onOpenAa: () -> Unit,
+    private val onYouTube: () -> Unit = {},
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,15 +36,18 @@ class CarStatusPresentation(
             gravity = Gravity.CENTER
             setPadding(dp(48), dp(32), dp(48), dp(32))
         }
-        val title = when (screen) {
-            CarScreen.WAITING -> R.string.car_waiting_title
-            CarScreen.STARTING -> R.string.car_starting
-            CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
-            CarScreen.CLOSED -> R.string.car_closed_title
+        // Nothing above the buttons once Android Auto has closed; the two marks speak for themselves.
+        if (screen != CarScreen.CLOSED) {
+            val title = when (screen) {
+                CarScreen.WAITING -> R.string.car_waiting_title
+                CarScreen.STARTING -> R.string.car_starting
+                CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
+                CarScreen.CLOSED -> R.string.car_closed_title
+            }
+            // Amber when the driver has to act, as on the phone.
+            val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
+            column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
         }
-        // Amber when the driver has to act, as on the phone.
-        val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
-        column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
         when (screen) {
             CarScreen.WAITING -> {
                 column.addView(text(R.string.car_waiting_body, 18f, MUTED))
@@ -58,6 +62,12 @@ class CarStatusPresentation(
                 spaced(dp(48), dp(48)),
             )
             CarScreen.CLOSED -> column.addView(openButton(), spaced())
+        }
+        // The second choice lives here because this screen is already what the car shows whenever
+        // Android Auto is not on it -- including right after the driver exits Android Auto. That
+        // gives a way back without putting a button over the video.
+        if (screen == CarScreen.CLOSED || screen == CarScreen.WAITING) {
+            column.addView(youTubeButton(), spaced(top = dp(16)))
         }
         setContentView(FrameLayout(context).apply {
             setBackgroundColor(BACKGROUND)
@@ -102,6 +112,27 @@ class CarStatusPresentation(
         setPadding(dp(12), 0, dp(12), 0)
     }
 
+    private fun youTubeButton() = TextView(context).apply {
+        setText(R.string.car_youtube)
+        textSize = 22f
+        setTextColor(Color.WHITE)
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(40), dp(18), dp(40), dp(18))
+        background = GradientDrawable().apply { setColor(SURFACE); cornerRadius = dp(40).toFloat() }
+        isClickable = true
+        withIcon(this, R.drawable.ic_play_circle)
+        setOnClickListener { onYouTube() }
+    }
+
+    /** Our own marks rather than the installed apps' icons, so both buttons read as one set. */
+    private fun withIcon(view: TextView, icon: Int) {
+        val drawable = context.getDrawable(icon) ?: return
+        val size = dp(32)
+        drawable.setBounds(0, 0, size, size)
+        view.setCompoundDrawables(drawable, null, null, null)
+        view.compoundDrawablePadding = dp(16)
+    }
+
     private fun openButton() = TextView(context).apply {
         setText(R.string.car_open_aa)
         textSize = 22f
@@ -110,6 +141,7 @@ class CarStatusPresentation(
         setPadding(dp(40), dp(18), dp(40), dp(18))
         background = GradientDrawable().apply { setColor(BRAND); cornerRadius = dp(40).toFloat() }
         isClickable = true
+        withIcon(this, R.drawable.ic_navigation_arrow)
         setOnClickListener { onOpenAa() }
     }
 

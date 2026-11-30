@@ -21,8 +21,10 @@ import android.view.WindowManager
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
+    /** Opens the streaming page; the default keeps older callers working. */
+    private val onYouTube: () -> Unit = {},
 ) {
-    enum class Mode { STATUS, AA }
+    enum class Mode { STATUS, AA, WEB }
 
     private val main = Handler(Looper.getMainLooper())
     private val logger = DiagnosticLogger(context, "car-display")
@@ -34,6 +36,7 @@ class CarDisplay(
     @Volatile var screen = CarScreen.STARTING
         private set
     private var touchDownAt = 0L
+    private var webUrl: String? = null
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
@@ -53,6 +56,13 @@ class CarDisplay(
     fun showStatus(screen: CarScreen) = main.post {
         this.screen = screen
         mode = Mode.STATUS
+        showCurrent()
+    }
+
+    /** Puts a web page on the car screen; Home on its bar comes back to the status screen. */
+    fun showWeb(url: String) = main.post {
+        webUrl = url
+        mode = Mode.WEB
         showCurrent()
     }
 
@@ -89,10 +99,12 @@ class CarDisplay(
         presentation?.dismiss()
         presentation = try {
             when {
+                mode == Mode.WEB && webUrl != null ->
+                    CarWebPresentation(context, display, webUrl!!) { showStatus(CarScreen.CLOSED) }
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    CarStatusPresentation(context, display, screen, onOpenAa, onYouTube)
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {
