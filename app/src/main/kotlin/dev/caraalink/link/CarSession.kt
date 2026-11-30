@@ -40,6 +40,7 @@ class CarSession(
         onOpenAa = { openAndroidAuto() },
         // A method, not a lambda over `display`: the property is still being built here.
         onYouTube = { openYouTube() },
+        onMenu = { closeAa() },
     )
 
     /** Puts the streaming page on the car screen. Its Home button returns to the status screen. */
