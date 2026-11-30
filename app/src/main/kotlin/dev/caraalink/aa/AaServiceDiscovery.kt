@@ -120,6 +120,8 @@ object AaServiceDiscovery {
         val driverPosition: Int = DRIVER_POSITION_LEFT,
         /** Declare only the required system sink, so AA plays media and guidance on the phone itself. */
         val phoneMediaAudio: Boolean = false,
+        /** Key codes a car button can send, so Android Auto accepts them as its own buttons. */
+        val keycodes: List<Int> = dev.caraalink.settings.CarKeys.AA_KEYCODES,
     )
 
     /**
@@ -300,7 +302,12 @@ object AaServiceDiscovery {
             .int(2, config.touchHeight)
             .build()
 
+        // `repeated int32 keycodes_supported = 1 [packed = true]` in aasdk's
+        // InputSourceService.proto; openauto's InputService::fillFeatures()
+        // lists its buttons there, next to the touchscreen. Without this the
+        // phone has no reason to accept a key report from us at all.
         val inputSource = AaProtobuf.Writer()
+            .packed(1, config.keycodes)              // keycodes_supported (repeated, packed)
             .message(2, touchscreen)                 // touchscreen (repeated)
             .build()
 
