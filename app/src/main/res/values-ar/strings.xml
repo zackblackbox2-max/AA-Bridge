@@ -134,4 +134,6 @@
     <string name="drive_wireless">لاسلكي</string>
     <string name="drive_cable">كابل</string>
     <string name="drive_restarts">%1$d إعادة تشغيل لـ AA</string>
+    <string name="home_car_menu">قائمة السيارة</string>
+    <string name="home_car_youtube">البث على السيارة</string>
 </resources>
