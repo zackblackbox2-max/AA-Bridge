@@ -35,7 +35,18 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val display = CarDisplay(
+        context,
+        onOpenAa = { openAndroidAuto() },
+        // A method, not a lambda over `display`: the property is still being built here.
+        onYouTube = { openYouTube() },
+    )
+
+    /** Puts the streaming page on the car screen. Its Home button returns to the status screen. */
+    private fun openYouTube() {
+        logger.log("car screen: opening the streaming page")
+        display.showWeb("https://m.youtube.com")
+    }
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
