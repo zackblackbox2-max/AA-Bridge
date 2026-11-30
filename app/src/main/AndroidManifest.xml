@@ -24,6 +24,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- ConnectivityManager.requestNetwork() refuses without this; it is a normal permission,
+         granted at install. Asking Android to join the car hotspot needs it. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <!-- The companion picker runs a scan to confirm the device, even one already paired. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <!-- Reading the paired devices, to choose which one is the car, before Android 12. -->
