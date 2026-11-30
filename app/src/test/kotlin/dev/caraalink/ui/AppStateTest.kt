@@ -52,8 +52,21 @@ class AppStateTest {
 
     @Test
     fun autoConnectNeverBesideACableSession() {
-        val cableAfterRetry = ConnectionSnapshot(phase = dev.caraalink.connection.ConnectionPhase.STREAMING)
-        assertFalse(shouldAutoConnect(cableAfterRetry, hasRememberedCar = true))
+        // A live session always holds a link: CABLE is set before the session starts, WIRELESS
+        // before the search does, and STREAMING can only be reached after one of them.
+        val cable = ConnectionSnapshot(link = CarLink.CABLE, phase = dev.caraalink.connection.ConnectionPhase.STREAMING)
+        assertFalse(shouldAutoConnect(cable, hasRememberedCar = true))
+    }
+
+    @Test
+    fun autoConnectAfterASessionThatLeftItsPhaseBehind() {
+        // The car is gone (no link) but the phase still reads STREAMING. This is the state that
+        // used to block the Bluetooth receiver on every later drive until the app was reopened.
+        val stale = ConnectionSnapshot(phase = dev.caraalink.connection.ConnectionPhase.STREAMING)
+        assertTrue(shouldAutoConnect(stale, hasRememberedCar = true))
+
+        val staleReconnecting = ConnectionSnapshot(phase = dev.caraalink.connection.ConnectionPhase.RECONNECTING)
+        assertTrue(shouldAutoConnect(staleReconnecting, hasRememberedCar = true))
     }
 
     @Test
