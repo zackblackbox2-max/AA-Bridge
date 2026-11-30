@@ -71,9 +71,12 @@ class CarWebPresentation(
             webViewClient = WebViewClient()
             webChromeClient = WebChromeClient()
             setBackgroundColor(Color.BLACK)
-            loadUrl(url)
         }
         web = view
+        // Loaded out here on purpose: inside the apply block above, `url` would be WebView's own
+        // url property (String?, the page currently loaded) rather than this class's, which
+        // loadUrl does not accept.
+        view.loadUrl(url)
         root.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
     }
