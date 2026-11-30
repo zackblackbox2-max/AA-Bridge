@@ -656,7 +656,15 @@ class UsbLinkForegroundService : Service() {
         // Searching phases end with the service; NOT_FOUND, FAILED and WIFI_OFF stay for Home.
         ConnectionStateHolder.update {
             val active = it.wireless == WirelessPhase.SEARCHING || it.wireless == WirelessPhase.CONNECTING || it.wireless == WirelessPhase.RECONNECTING
-            it.copy(link = CarLink.NONE, wireless = if (active) WirelessPhase.IDLE else it.wireless)
+            it.copy(
+                link = CarLink.NONE,
+                // The car goes with the service, so a phase still saying ATTACHED or STREAMING is
+                // stale. It used to survive here, and anything that asked later read it as a live
+                // session: the Bluetooth receiver then refused to reconnect on the next drive until
+                // the app was opened by hand. An ERROR stays, because Home shows what went wrong.
+                phase = if (it.phase == ConnectionPhase.ERROR) it.phase else ConnectionPhase.DISCONNECTED,
+                wireless = if (active) WirelessPhase.IDLE else it.wireless,
+            )
         }
         sniffer?.stop()
         adbProbe?.stop()
