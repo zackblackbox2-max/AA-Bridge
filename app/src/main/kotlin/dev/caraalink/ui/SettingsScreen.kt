@@ -78,11 +78,13 @@ fun SubScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScop
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit, onCarButtons: () -> Unit) {
     val context = LocalContext.current
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
+        LastDriveRow()
         DashGroup {
+            SettingsRow(painterResource(R.drawable.ic_touch_app), stringResource(R.string.settings_car_buttons), onCarButtons)
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onHelp)
             SettingsRow(rememberVectorPainter(Icons.Rounded.Info), stringResource(R.string.settings_about), onAbout)
             SettingsRow(painterResource(R.drawable.ic_tune), stringResource(R.string.settings_advanced)) {
@@ -226,8 +228,33 @@ private fun BluetoothConnectRow() {
 }
 
 /** A dashboard tile holding a few rows. */
+/**
+ * How the last drive went, in one line. Absent until a drive has actually
+ * streamed to a car, so a fresh install shows nothing rather than zeroes.
+ */
 @Composable
-private fun DashGroup(content: @Composable ColumnScope.() -> Unit) {
+private fun LastDriveRow() {
+    val context = LocalContext.current
+    val drive = remember { dev.caraalink.diagnostics.DriveLog.last(context) } ?: return
+    val parts = listOf(
+        stringResource(R.string.drive_minutes, drive.minutes),
+        stringResource(if (drive.wireless) R.string.drive_wireless else R.string.drive_cable),
+        stringResource(R.string.drive_restarts, drive.restarts),
+    )
+    DashGroup {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            overlineContent = { Text(stringResource(R.string.settings_last_drive)) },
+            headlineContent = { Text(parts.joinToString("  ·  "), style = MaterialTheme.typography.bodyLarge) },
+            supportingContent = {
+                Text(android.text.format.DateUtils.getRelativeTimeSpanString(drive.endedAt).toString(), color = Dash.Muted)
+            },
+        )
+    }
+}
+
+@Composable
+internal fun DashGroup(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(shape).background(Dash.Tile).border(1.dp, Dash.TileBorder, shape),
