@@ -44,6 +44,8 @@ class AaCarPresentation(
     private val heightMargin: Int = 0,
     private val onSurface: (Surface?) -> Unit,
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
+    /** The driver asked to leave Android Auto, from the dot in the corner. */
+    private val onMenu: () -> Unit,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
@@ -166,8 +168,31 @@ class AaCarPresentation(
         }
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(starting, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // The only way off this screen. A head unit that sends no key events gives the driver no
+        // Home or Back at all, so without this Android Auto is a one-way door and the menu and the
+        // streaming page can't be reached from the car. It sits above the picture and takes its own
+        // touches, so nothing here reaches Android Auto. Deliberately small and dim: it covers a
+        // corner of the map for as long as the car is connected.
+        root.addView(menuDot(), FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(6)
+            marginEnd = dp(6)
+        })
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
+    }
+
+    /** Three dots, the usual sign for a menu, on a dim round background. */
+    private fun menuDot() = TextView(context).apply {
+        text = "\u22EF"
+        textSize = 20f
+        setTextColor(0xB3FFFFFF.toInt())
+        gravity = Gravity.CENTER
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(0x73000000)
+        }
+        isClickable = true
+        setOnClickListener { onMenu() }
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(
