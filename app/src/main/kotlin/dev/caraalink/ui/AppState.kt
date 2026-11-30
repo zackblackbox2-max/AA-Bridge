@@ -23,8 +23,15 @@ fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessP
 fun carToRetry(snapshot: ConnectionSnapshot, remembered: RememberedCar?): RememberedCar? = snapshot.target ?: remembered
 
 /** Opening the app connects to the remembered car, unless a cable or wireless attempt is already running. */
+/**
+ * A held link is the one dependable sign of a live session: it is set before
+ * any session can start and cleared when the service ends. [ConnectionPhase]
+ * is not consulted, deliberately -- it is what Home last displayed, and a
+ * phase left over from a finished session would block every later
+ * auto-connect until the app was opened by hand.
+ */
 fun shouldAutoConnect(snapshot: ConnectionSnapshot, hasRememberedCar: Boolean): Boolean =
-    hasRememberedCar && snapshot.link == CarLink.NONE && !snapshot.phase.isCarConnected() && snapshot.wireless in setOf(
+    hasRememberedCar && snapshot.link == CarLink.NONE && snapshot.wireless in setOf(
         WirelessPhase.IDLE, WirelessPhase.NOT_FOUND, WirelessPhase.FAILED, WirelessPhase.WIFI_OFF,
     )
 
