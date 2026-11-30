@@ -33,6 +33,26 @@ enum class Screen { SETUP, HOME, SETTINGS, HELP, ABOUT, NEARBY, CAR_BUTTONS }
 /** The phone app: one Compose activity; also where Android sends the car's USB attach. */
 class MainActivity : ComponentActivity() {
 
+    /**
+     * Whether waking in the car can work at all, written once per launch.
+     *
+     * [CarBluetoothReceiver] has to return without a word when no car Bluetooth
+     * device is remembered, because every Bluetooth device in range raises the
+     * same broadcast. That silence hid a reinstall wiping the setting: the logs
+     * showed a working drive and simply no auto-connect, with nothing to say why.
+     */
+    private fun logAutoConnectReadiness() {
+        val bt = AppSettings.carBluetooth(this)
+        val wireless = AppSettings.wirelessCar(this)
+        val nearby = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        val ready = bt != null && wireless != null && nearby
+        dev.caraalink.diagnostics.DiagnosticLogger(this, "wireless").log(
+            "auto-connect ${if (ready) "ready" else "NOT ready"}: " +
+                "bluetoothCar=${bt?.name ?: "not set"} wirelessCar=${wireless?.name ?: "not set"} nearbyPermission=$nearby",
+        )
+    }
+
     companion object {
         private const val TAG = "MainActivity"
     }
@@ -53,6 +73,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             runCatching { dev.caraalink.wireless.CarCompanion.observeAssociated(this) }
         }
+        logAutoConnectReadiness()
         maybeStartAaTls(intent)
         val firstScreen = if (AppSettings.setupComplete(this)) Screen.HOME else Screen.SETUP
         setContent {
