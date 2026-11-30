@@ -23,8 +23,12 @@ android {
         applicationId = "io.github.alimorgaan.aabridge"
         minSdk = 29
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.2.1"
+        // Bump both on every change that produces a new APK, so a build is never
+        // ambiguous: the version shows at the foot of Home and Settings, next to
+        // the commit it was built from. Fork versions start at 1.3.0; upstream's
+        // own releases stay on the 1.2.x line.
+        versionCode = 7
+        versionName = "1.3.0"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 
