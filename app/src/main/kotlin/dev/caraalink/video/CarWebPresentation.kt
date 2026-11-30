@@ -78,6 +78,14 @@ class CarWebPresentation(
         setContentView(root)
     }
 
+    /** One step back in the page's own history. False when there is none, so the caller can leave the page. */
+    fun goBack(): Boolean {
+        val view = web ?: return false
+        if (!view.canGoBack()) return false
+        view.goBack()
+        return true
+    }
+
     override fun onStop() {
         super.onStop()
         // Otherwise the page keeps playing audio after the car screen has moved on.

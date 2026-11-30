@@ -134,6 +134,12 @@ class CarDisplay(
     }
 
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
+    /** Back inside the web page, or out to the status screen when it has nowhere left to go. */
+    fun webBack() = main.post {
+        val went = (presentation as? CarWebPresentation)?.goBack() ?: false
+        if (!went) showStatus(CarScreen.CLOSED)
+    }
+
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
     fun release() = main.post {
