@@ -121,10 +121,20 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
         val wirelessCar = AppSettings.wirelessCar(context)
         val canScan = context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
-        val canConnect = canScan && shouldAutoConnect(ConnectionStateHolder.snapshot, wirelessCar != null)
-        if (!CarBluetooth.shouldStart(car.address, device?.address, canConnect)) return
-
+        val snapshot = ConnectionStateHolder.snapshot
+        val canConnect = canScan && shouldAutoConnect(snapshot, wirelessCar != null)
         val log = DiagnosticLogger(context, "wireless")
+        if (!CarBluetooth.shouldStart(car.address, device?.address, canConnect)) {
+            // Only for our own car: other Bluetooth devices connect all day and are none of our business.
+            if (car.address.equals(device?.address, ignoreCase = true)) {
+                log.log(
+                    "car Bluetooth connected but not starting: remembered=${wirelessCar != null} " +
+                        "nearby=$canScan link=${snapshot.link} phase=${snapshot.phase} wireless=${snapshot.wireless}",
+                )
+            }
+            return
+        }
+
         // An association does this properly, through CarCompanionService, where a background start
         // is allowed. Acting here as well would race it for the same session.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && CarCompanion.associated(context) != null) {
