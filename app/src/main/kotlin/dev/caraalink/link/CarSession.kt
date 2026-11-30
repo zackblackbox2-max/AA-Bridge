@@ -68,7 +68,18 @@ class CarSession(
     private var pendingRequests = 0
     private var waitingForKey = true
 
+    /**
+      * Hands the phone a way to drive the car screen. Without it a head unit that
+      * sends no key events leaves the driver no way out of Android Auto, and so no
+      * way to reach the menu or the streaming page. Cleared in [release].
+      */
+    private fun offerCarScreenControls() {
+        dev.caraalink.video.CarScreenBus.onShowMenu = { main.post { closeAa() } }
+        dev.caraalink.video.CarScreenBus.onShowYouTube = { main.post { closeAa(); openYouTube() } }
+    }
+
     fun start(): Boolean {
+        offerCarScreenControls()
         val accessory = accessory ?: return false
         val conn = UsbAccessoryConnection.open(context, accessory) ?: run {
             logger.log("openAccessory() returned null")
@@ -90,6 +101,7 @@ class CarSession(
 
     /** The same channels over the car's Wi-Fi Direct TCP connections; the car shows up on its first CLIENT_INFO. */
     fun startWireless() {
+        offerCarScreenControls()
         features.start()
         transport = SocketTransport(logger, channels(), ::onTransportClosed).also { it.start() }
     }
@@ -121,6 +133,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        dev.caraalink.video.CarScreenBus.clear()
         dev.caraalink.diagnostics.DriveLog.onEnded(context)
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
