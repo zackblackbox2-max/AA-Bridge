@@ -121,6 +121,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        dev.caraalink.diagnostics.DriveLog.onEnded(context)
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()
         pollThread = null
@@ -143,6 +144,17 @@ class CarSession(
         ConnectionStateHolder.update {
             val attached = if (it.phase == ConnectionPhase.DISCONNECTED || it.phase == ConnectionPhase.ERROR) ConnectionPhase.ATTACHED else it.phase
             it.copy(carName = info.optString("carBrand").ifBlank { null }, phase = attached, lastError = null)
+        }
+        val carId = dev.caraalink.settings.CarProfiles.carId(info.optString("HUID"), info.optString("HUName")) ?: return
+        // The car names itself before it asks for video, so its settings are usually back before Android Auto
+        // starts. A session that is already up was negotiated with the other car's settings and has to go:
+        // one on this car's screen restarts through the bus, one handed over from a wireless link (not on
+        // screen yet, so the bus is empty) is stopped here and opened afresh when the car asks for video.
+        if (dev.caraalink.settings.CarProfiles.onCarConnected(context, carId)) {
+            main.post {
+                val restart = dev.caraalink.aa.AaReconnectBus.onVideoSettingsChanged
+                if (restart != null) restart() else dev.caraalink.aa.AaSessionProbe.active?.stop()
+            }
         }
     }
 
@@ -453,9 +465,37 @@ class CarSession(
         display.touch(action, fx, fy)
     }
 
+    private var lastKey = -1
+    private var lastKeyAt = 0L
+
     override fun onKey(key: Int) {
-        logger.log("car key $key")
-        if (key == MirrorControlChannel.KEY_HOME || key == MirrorControlChannel.KEY_BACK) closeAa()
+        // The car's key event has no press or release in it. If a head unit sends one for each, a button
+        // would act twice, so the same key again within a moment is the same press. The log shows which it is.
+        val now = android.os.SystemClock.uptimeMillis()
+        val repeat = isKeyRepeat(key, lastKey, now - lastKeyAt)
+        lastKey = key
+        lastKeyAt = now
+        if (repeat) {
+            logger.log("car key $key again within ${KEY_REPEAT_MS}ms -- same press, ignored")
+            return
+        }
+        val action = dev.caraalink.settings.CarKeys.actionFor(context, key)
+        logger.log("car key $key -> $action")
+        dev.caraalink.settings.CarKeys.report(key)
+        if (display.mode == dev.caraalink.video.CarDisplay.Mode.WEB) {
+            when (action) {
+                dev.caraalink.settings.CarKeyAction.BACK -> display.webBack()
+                dev.caraalink.settings.CarKeyAction.CLOSE_AA, dev.caraalink.settings.CarKeyAction.HOME ->
+                    display.showStatus(CarScreen.CLOSED)
+                else -> {}
+            }
+            return
+        }
+        val keycode = action.aaKeycode
+        when {
+            action == dev.caraalink.settings.CarKeyAction.CLOSE_AA -> closeAa()
+            keycode != null -> dev.caraalink.aa.AaSessionProbe.active?.sendKey(keycode)
+        }
     }
 
     override fun onDataStreamOpen(stream: MirrorStream) {
@@ -468,6 +508,7 @@ class CarSession(
         }
         logger.log("data stream open; encoded so far=$framesEncoded, requesting keyframe")
         ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.STREAMING) }
+        dev.caraalink.diagnostics.DriveLog.onStreaming(ConnectionStateHolder.snapshot.link)
         encoder?.requestKeyFrame()
         display.redraw()
     }
@@ -583,6 +624,12 @@ class CarSession(
         private const val NOT_RESPONDING_RETRY_MS = 5_000L
 
         private const val LOST_SERVER_MS = 30_000L
+
+        /** Two reports of one key closer together than this are one press, not two. */
+        private const val KEY_REPEAT_MS = 300L
+
+        internal fun isKeyRepeat(key: Int, lastKey: Int, sinceLastMs: Long): Boolean =
+            key == lastKey && sinceLastMs in 0 until KEY_REPEAT_MS
 
         /** Automatic reopens (restarts, retries, polls) must not undo an unplug or a deliberate exit. */
         internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean =
