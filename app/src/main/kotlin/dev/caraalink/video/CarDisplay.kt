@@ -23,8 +23,10 @@ class CarDisplay(
     private val onOpenAa: () -> Unit,
     /** Opens the streaming page; the default keeps older callers working. */
     private val onYouTube: () -> Unit = {},
-    /** Tapped the corner dot while Android Auto was on screen. */
+    /** Long-pressed the swap button: leave Android Auto altogether. */
     private val onMenu: () -> Unit = {},
+    /** True while the streaming page is on the car screen, so the encoder can be re-rated. */
+    private val onStreamMode: (Boolean) -> Unit = {},
 ) {
     enum class Mode { STATUS, AA, WEB }
 
@@ -141,6 +143,7 @@ class CarDisplay(
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
             onMenu = onMenu,
             webUrl = webUrl ?: DEFAULT_WEB_URL,
+            onStreamMode = onStreamMode,
         )
     }
 

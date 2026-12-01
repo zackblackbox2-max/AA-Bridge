@@ -41,9 +41,20 @@ class CarSession(
         // A method, not a lambda over `display`: the property is still being built here.
         onYouTube = { openYouTube() },
         onMenu = { closeAa() },
+        onStreamMode = { streaming -> applyStreamBitrate(streaming) },
     )
 
     /** Puts the streaming page on the car screen. Its Home button returns to the status screen. */
+    /**
+     * Android Auto's UI is mostly flat colour and encodes cheaply; a page playing video does not,
+     * and at Android Auto's rate it breaks into blocks on every pan. Each gets its own number.
+     */
+    private fun applyStreamBitrate(streaming: Boolean) {
+        val kbps = if (streaming) dev.caraalink.settings.AppSettings.streamBitrateKbps(context) else lastBitRate / 1000
+        if (kbps <= 0) return
+        encoder?.setBitRate(kbps * 1000)
+    }
+
     private fun openYouTube() {
         logger.log("car screen: opening the streaming page")
         display.showWeb("https://m.youtube.com")
@@ -69,19 +80,8 @@ class CarSession(
     private var pendingRequests = 0
     private var waitingForKey = true
 
-    /**
-      * Hands the phone a way to drive the car screen. Without it a head unit that
-      * sends no key events leaves the driver no way out of Android Auto, and so no
-      * way to reach the menu or the streaming page. Cleared in [release].
-      */
-    private fun offerCarScreenControls() {
-        dev.caraalink.video.CarScreenBus.onShowMenu = { main.post { closeAa() } }
-        // No longer closes Android Auto first: the page goes over it and both keep running.
-        dev.caraalink.video.CarScreenBus.onShowYouTube = { main.post { openYouTube() } }
-    }
 
     fun start(): Boolean {
-        offerCarScreenControls()
         val accessory = accessory ?: return false
         val conn = UsbAccessoryConnection.open(context, accessory) ?: run {
             logger.log("openAccessory() returned null")
@@ -103,7 +103,6 @@ class CarSession(
 
     /** The same channels over the car's Wi-Fi Direct TCP connections; the car shows up on its first CLIENT_INFO. */
     fun startWireless() {
-        offerCarScreenControls()
         features.start()
         transport = SocketTransport(logger, channels(), ::onTransportClosed).also { it.start() }
     }
@@ -135,7 +134,6 @@ class CarSession(
 
     private fun release() {
         released = true
-        dev.caraalink.video.CarScreenBus.clear()
         dev.caraalink.diagnostics.DriveLog.onEnded(context)
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()

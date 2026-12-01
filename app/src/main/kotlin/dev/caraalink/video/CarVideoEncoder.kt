@@ -92,6 +92,18 @@ class CarVideoEncoder(
         log("encoder started: ${codec.name} ${width}x$height ${fps}fps ${bitRate}bps")
     }
 
+    /**
+     * Changes the target bitrate without restarting the encoder. A web page
+     * playing video is far harder to encode than Android Auto's flat UI, and
+     * at a rate chosen for the latter it breaks into blocks on every pan.
+     */
+    fun setBitRate(bitsPerSecond: Int) {
+        if (released) return
+        runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitsPerSecond) }) }
+            .onSuccess { log("encoder bitrate -> ${bitsPerSecond / 1000} kbps") }
+            .onFailure { log("encoder bitrate change refused: $it") }
+    }
+
     fun requestKeyFrame() {
         if (released) return
         runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }

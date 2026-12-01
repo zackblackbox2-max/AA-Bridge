@@ -104,6 +104,15 @@ object AppSettings {
         prefs(context).getString("video_bitrate_kbps", "6000")?.toIntOrNull() ?: 6000
 
     /**
+     * Used while the streaming page is on the car screen. Full-motion video
+     * needs several times what Android Auto's mostly-static UI does; too low
+     * and it pixelates on movement, too high and a weak car hotspot starts
+     * dropping frames instead. Tunable because only the car can settle it.
+     */
+    fun streamBitrateKbps(context: Context): Int =
+        prefs(context).getString("video_bitrate_stream_kbps", "14000")?.toIntOrNull() ?: 14000
+
+    /**
      * Auto-detect replicates the exact formula CarDisplay.attach() already
      * uses for the car's own virtual display -- scaled off the video's own
      * [width]x[height], not the phone's screen density (that sized the car

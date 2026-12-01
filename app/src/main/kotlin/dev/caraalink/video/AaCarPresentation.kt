@@ -48,14 +48,16 @@ class AaCarPresentation(
     private val onMenu: () -> Unit,
     /** The page the streaming layer should open the first time it is shown. */
     private val webUrl: String,
+    /** True while the streaming page is on screen, so the encoder can be re-rated for video. */
+    private val onStreamMode: (Boolean) -> Unit,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
     private lateinit var webLayer: CarWebLayer
-    private lateinit var navKey: TextView
-    private lateinit var streamKey: TextView
+    private lateinit var swapKey: TextView
     private lateinit var backKey: TextView
+    private var welcome: View? = null
 
     /** True while the streaming page covers Android Auto. Android Auto keeps running underneath. */
     val onWeb: Boolean get() = ::webLayer.isInitialized && webLayer.visibility == View.VISIBLE
@@ -66,13 +68,9 @@ class AaCarPresentation(
         val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
         val area = FrameLayout(context)
         val texture = TextureView(context)
-        // The handshake can take a while; say so until the first frame lands instead of showing black.
-        val starting = TextView(context).apply {
-            setText(dev.caraalink.R.string.car_starting)
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
+        // The handshake takes a few seconds anyway, so the wait is spent asking what the driver
+        // wants rather than showing a bare label. It stays until one of the two is chosen.
+        val starting = buildWelcome().also { welcome = it }
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 st.setDefaultBufferSize(videoWidth, videoHeight)
@@ -201,53 +199,94 @@ class AaCarPresentation(
 
     /** Puts the streaming page over Android Auto, which keeps running underneath. */
     fun showWeb() {
+        welcomeDone()
         webLayer.open(webUrl)
         webLayer.visibility = View.VISIBLE
         backKey.visibility = View.VISIBLE
-        markActive(streamKey)
+        onStreamMode(true)
     }
 
     /** Uncovers Android Auto. The page stays loaded and signed in for next time. */
     fun showAa() {
+        welcomeDone()
         webLayer.visibility = View.GONE
         webLayer.onHidden()
         backKey.visibility = View.GONE
-        markActive(navKey)
-    }
-
-    /** The one you are looking at is lit; the other is dim, so the switch reads at a glance. */
-    private fun markActive(active: TextView) {
-        for (key in listOf(navKey, streamKey)) {
-            (key.background as? android.graphics.drawable.GradientDrawable)
-                ?.setColor(if (key === active) ACTIVE else IDLE)
-        }
+        onStreamMode(false)
     }
 
     /** Back inside the page. False when it has nowhere to go, so the caller can uncover Android Auto. */
     fun webBack(): Boolean = ::webLayer.isInitialized && webLayer.goBack()
 
-    /** Navigation and Stream side by side in the top-left corner, plus Back once a page is up. */
+    /** One button that swaps between the two, plus Back once a page is up. */
     private fun buildSwitcher(): View {
         val row = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // A long press on Navigation leaves Android Auto entirely, back to the car's own menu.
-        navKey = switchKey(dev.caraalink.R.string.car_tab_navigation) { showAa() }
-        navKey.setOnLongClickListener { onMenu(); true }
-        streamKey = switchKey(dev.caraalink.R.string.car_tab_stream) { showWeb() }
-        backKey = switchKey(dev.caraalink.R.string.car_back) { if (!webBack()) showAa() }
+        // U+21C4: the two reversed arrows that mean "swap". A long press leaves Android Auto
+        // entirely, back to the car's own menu.
+        swapKey = switchKey("\u21C4", 22f) { if (onWeb) showAa() else showWeb() }
+        swapKey.setOnLongClickListener { onMenu(); true }
+        backKey = switchKey("\u2190", 22f) { if (!webBack()) showAa() }
         backKey.visibility = View.GONE
-        row.addView(navKey)
-        row.addView(streamKey)
+        row.addView(swapKey)
         row.addView(backKey)
-        markActive(navKey)
         return row
     }
 
-    private fun switchKey(label: Int, onTap: () -> Unit) = TextView(context).apply {
+    /** The screen shown while the session comes up: pick where to start. */
+    private fun buildWelcome(): View {
+        val column = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF070B0E.toInt())
+        }
+        column.addView(TextView(context).apply {
+            setText(dev.caraalink.R.string.car_welcome)
+            textSize = 22f
+            setTextColor(0xFF9FB2BD.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(18))
+        })
+        val row = android.widget.LinearLayout(context).apply { gravity = Gravity.CENTER }
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { showAa() })
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { showWeb() })
+        column.addView(row)
+        return column
+    }
+
+    private fun welcomeKey(label: Int, icon: Int, onTap: () -> Unit) = TextView(context).apply {
         setText(label)
-        textSize = 15f
+        textSize = 20f
+        setTextColor(Color.WHITE)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(dp(26), dp(16), dp(26), dp(16))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(IDLE)
+            cornerRadius = dp(14).toFloat()
+        }
+        context.getDrawable(icon)?.let {
+            it.setBounds(0, 0, dp(28), dp(28))
+            setCompoundDrawables(it, null, null, null)
+            compoundDrawablePadding = dp(12)
+        }
+        isClickable = true
+        layoutParams = android.widget.LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = dp(14) }
+        setOnClickListener { welcomeDone(); onTap() }
+    }
+
+    /** The welcome screen has done its job once either option is picked. */
+    private fun welcomeDone() {
+        welcome?.visibility = View.GONE
+    }
+
+    private fun switchKey(label: String, size: Float, onTap: () -> Unit) = TextView(context).apply {
+        text = label
+        textSize = size
         setTextColor(Color.WHITE)
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
@@ -273,9 +312,7 @@ class AaCarPresentation(
     ).toInt()
 
     private companion object {
-        /** Lit: this is what the car is showing. */
-        const val ACTIVE = 0xF20D9488.toInt()
-        /** Dim: tap to switch to it. Dark enough to read over a map or a video. */
+        /** Dark enough to read over a map or a video, dim enough not to own the corner. */
         const val IDLE = 0xB3161C22.toInt()
     }
 }

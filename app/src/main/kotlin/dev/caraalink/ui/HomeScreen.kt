@@ -227,20 +227,6 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit) {
     }
 }
 
-/**
- * Switches the car's screen between Android Auto, the menu and the streaming
- * page. This lives on the phone because a head unit that sends no key events
- * gives the driver no way to leave Android Auto on the car screen itself.
- */
-@Composable
-private fun CarScreenActions() {
-    if (!dev.caraalink.video.CarScreenBus.connected) return
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-        DashLink(stringResource(R.string.home_car_menu)) { dev.caraalink.video.CarScreenBus.onShowMenu?.invoke() }
-        DashLink(stringResource(R.string.home_car_youtube)) { dev.caraalink.video.CarScreenBus.onShowYouTube?.invoke() }
-    }
-}
-
 /** The main and secondary actions; each state offers its own next step. */
 @Composable
 private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit) {
@@ -248,12 +234,8 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
     when (state) {
         HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
-        HomeState.CONNECTED -> {
-            CarScreenActions()
-            if (connection.link == CarLink.WIRELESS) {
-                Spacer(Modifier.height(4.dp))
-                DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
-            }
+        HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) {
+            DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
         }
         HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {

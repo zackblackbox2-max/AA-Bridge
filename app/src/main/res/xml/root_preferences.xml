@@ -35,6 +35,12 @@
             android:title="Video bitrate (kbps)"
             android:inputType="number"
             android:defaultValue="6000" />
+        <EditTextPreference
+            android:key="video_bitrate_stream_kbps"
+            android:title="Streaming bitrate (kbps)"
+            android:summary="Used only while the streaming page is on the car screen. Raise it if video pixelates, lower it if it stutters."
+            android:inputType="number"
+            android:defaultValue="14000" />
         <SwitchPreferenceCompat
             android:key="video_dpi_auto"
             android:title="Auto-detect DPI"
