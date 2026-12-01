@@ -116,25 +116,6 @@
     <string name="settings_bt_needs_permission">Bluetooth permission is needed to see your paired devices.</string>
     <string name="settings_bt_no_association">Android would not register the car as a companion device (%1$s). It will still connect when you open the app.</string>
     <string name="bt_pick_empty">No paired Bluetooth devices. Pair your phone with the car first.</string>
-    <!-- Car buttons -->
-    <string name="settings_car_buttons">Car buttons</string>
-    <string name="buttons_hint">While connected, press a button on your car or steering wheel. It shows up here, and you choose what it does.</string>
-    <string name="buttons_last">Last button pressed</string>
-    <string name="buttons_none_yet">No button pressed yet</string>
-    <string name="buttons_home">Home button</string>
-    <string name="buttons_back">Back button</string>
-    <string name="buttons_number">Button %1$d</string>
-    <string name="buttons_note">Buttons that already work through the car\'s Bluetooth, like next track, don\'t need to be set here.</string>
-    <string name="action_none">Do nothing</string>
-    <string name="action_close">Close Android Auto</string>
-    <string name="action_back">Back</string>
-    <string name="action_home">Android Auto home</string>
-    <string name="action_voice">Voice assistant</string>
-    <string name="action_play_pause">Play or pause</string>
-    <string name="action_next">Next track</string>
-    <string name="action_previous">Previous track</string>
-    <string name="action_call">Answer call</string>
-    <string name="action_end_call">End call</string>
     <!-- Last drive -->
     <string name="settings_last_drive">Last drive</string>
     <string name="drive_minutes">%1$d min</string>
@@ -143,4 +124,7 @@
     <string name="drive_restarts">%1$d AA restarts</string>
     <string name="home_car_menu">Car menu</string>
     <string name="home_car_youtube">Stream on car</string>
+    <string name="car_tab_navigation">Navigation</string>
+    <string name="car_tab_stream">Stream</string>
+    <string name="car_close_aa">Close AA</string>
 </resources>
