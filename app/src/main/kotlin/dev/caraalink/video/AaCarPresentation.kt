@@ -230,33 +230,44 @@ class AaCarPresentation(
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(18))
         })
-        val row = android.widget.LinearLayout(context).apply { gravity = Gravity.CENTER }
+        // Said outright rather than left to the default, and the two share the width evenly:
+        // the car screen is wide and short, so side by side is the shape that fits it.
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { stayOnAa() })
         row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { goToStream() })
-        column.addView(row)
+        column.addView(row, android.widget.LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(24); marginEnd = dp(24) })
         return column
     }
 
     private fun welcomeKey(label: Int, icon: Int, onTap: () -> Unit) = TextView(context).apply {
         setText(label)
-        textSize = 20f
+        textSize = 22f
         setTextColor(Color.WHITE)
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(26), dp(16), dp(26), dp(16))
+        maxLines = 1
+        setPadding(dp(18), dp(22), dp(18), dp(22))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(IDLE)
-            cornerRadius = dp(14).toFloat()
+            cornerRadius = dp(16).toFloat()
         }
+        // Twice the size it was: these are meant to be read and hit at a glance, from a driver's
+        // seat, on a screen an arm's length away.
         context.getDrawable(icon)?.let {
-            it.setBounds(0, 0, dp(28), dp(28))
+            it.setBounds(0, 0, dp(56), dp(56))
             setCompoundDrawables(it, null, null, null)
-            compoundDrawablePadding = dp(12)
+            compoundDrawablePadding = dp(16)
         }
         isClickable = true
+        // Equal halves of the row rather than each shrunk to its own text.
         layoutParams = android.widget.LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(14) }
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+        ).apply { marginStart = dp(8); marginEnd = dp(8) }
         setOnClickListener { onTap() }
     }
 
