@@ -116,9 +116,14 @@ class CarBluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // A protected broadcast: only the system can send it, so it can't be faked by another app.
         if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
-        val car = AppSettings.carBluetooth(context) ?: return
         @Suppress("DEPRECATION")
         val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+        // Settings' own choice first, then the companion association's device. Associating a car
+        // never set the Settings value, so without this fallback the association was the only thing
+        // that could wake us -- and on a phone where its callback never arrives, nothing did.
+        val car = AppSettings.carBluetooth(context)
+            ?: (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.associated(context) else null)
+            ?: return
         val wirelessCar = AppSettings.wirelessCar(context)
         val canScan = context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
         val snapshot = ConnectionStateHolder.snapshot
@@ -135,12 +140,11 @@ class CarBluetoothReceiver : BroadcastReceiver() {
             return
         }
 
-        // An association does this properly, through CarCompanionService, where a background start
-        // is allowed. Acting here as well would race it for the same session.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && CarCompanion.associated(context) != null) {
-            log.log("car Bluetooth connected -- leaving it to the companion association")
-            return
-        }
+        // This used to stand aside whenever an association existed, on the grounds that
+        // CarCompanionService does the job properly and acting here too would race it. That made
+        // the association a single point of failure: where its callback never arrives -- which is
+        // what this car's logs show -- nothing started at all. Both now fire, and the service
+        // ignores the second trigger for a search it is already running.
         if (!CarBluetooth.canSearchFromBackground(Build.VERSION.SDK_INT)) {
             log.log("car Bluetooth connected -- this Android version can't scan from the background, asking for a tap")
             CarBluetooth.notifyTapToConnect(context, wirelessCar?.name ?: car.name)

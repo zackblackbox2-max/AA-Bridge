@@ -339,9 +339,24 @@ class UsbLinkForegroundService : Service() {
     // --- wireless ---
 
     /** [auto] is a start nobody asked for (the car's Bluetooth connected): it looks for longer and gives up quietly. */
+    /**
+     * True when a search for this car is already under way. Both wake paths -- the companion
+     * association and the plain Bluetooth broadcast -- can fire for one arrival, and restarting a
+     * search already running would throw away its progress.
+     */
+    private fun alreadySearching(target: RememberedCar?): Boolean {
+        val current = ConnectionStateHolder.snapshot
+        val busy = current.wireless == WirelessPhase.SEARCHING || current.wireless == WirelessPhase.CONNECTING
+        return busy && wirelessLink != null && target != null && target.address == wirelessTarget?.address
+    }
+
     private fun beginWireless(target: RememberedCar?, auto: Boolean = false) {
         // startForegroundService needs startForeground even when there turns out to be nothing to do.
         startForegroundWithMic(wireless = true)
+        if (alreadySearching(target)) {
+            wirelessLog.log("already searching for '${target?.name}' -- ignoring the second trigger")
+            return
+        }
         if (target == null || ConnectionStateHolder.snapshot.link == CarLink.CABLE) {
             wirelessLog.log("start wireless ignored: ${if (target == null) "no car" else "cable session active"}")
             if (session == null) stopSelfCleanly()
