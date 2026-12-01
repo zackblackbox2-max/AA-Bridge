@@ -42,14 +42,6 @@ object AaProtobuf {
 
         fun message(field: Int, body: ByteArray): Writer = bytes(field, body)
 
-        /** A `repeated` numeric field written `[packed = true]`: one length-delimited run of varints. */
-        fun packed(field: Int, values: List<Int>): Writer {
-            if (values.isEmpty()) return this
-            val run = Writer()
-            values.forEach { run.rawVarint(it.toLong()) }
-            return bytes(field, run.build())
-        }
-
         fun build(): ByteArray = out.toByteArray()
 
         private fun tag(field: Int, wireType: Int) = rawVarint(((field shl 3) or wireType).toLong())

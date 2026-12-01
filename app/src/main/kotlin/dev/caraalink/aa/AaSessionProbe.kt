@@ -257,31 +257,6 @@ class AaSessionProbe(
         }
     }
 
-    /**
-     * One press of [keycode], an Android key code offered in service
-     * discovery: a down report, then an up. `InputReport{timestamp=1,
-     * key_event=4 {keys=1 (repeated) [{keycode=1, down=2, metastate=3,
-     * longpress=4}]}}` -- aasdk's `InputSourceService::sendInputReport()`
-     * with a ButtonEvent, the way openauto reports its own buttons. No-op
-     * while no session is up.
-     */
-    fun sendKey(keycode: Int) {
-        val channel = activeChannel ?: return
-        touchExecutor.execute {
-            for (down in booleanArrayOf(true, false)) {
-                val key = AaProtobuf.Writer().int(1, keycode).bool(2, down).int(3, 0).bool(4, false).build()
-                val keyEvent = AaProtobuf.Writer().message(1, key).build()
-                val report = AaProtobuf.Writer()
-                    .varint(1, System.nanoTime() / 1000) // timestamp (us)
-                    .message(4, keyEvent)
-                    .build()
-                runCatching {
-                    channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_INPUT_SOURCE, AaFraming.MSG_INPUT_REPORT, report)
-                }.onFailure { Log.w(TAG, "sendKey failed", it) }
-            }
-        }
-    }
-
     /** Single-finger convenience overload -- same as `sendTouch(listOf(Triple(x,y,pointerId)), 0, action)`. */
     fun sendTouch(x: Int, y: Int, action: Int, pointerId: Int = 0) {
         sendTouch(listOf(Triple(x, y, pointerId)), 0, action)
