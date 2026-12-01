@@ -61,11 +61,28 @@ class CarDisplay(
         showCurrent()
     }
 
-    /** Puts a web page on the car screen; Home on its bar comes back to the status screen. */
+    /**
+     * Puts the streaming page on the car screen. With a live Android Auto
+     * session it goes on top of it -- nothing is dismissed, so Android Auto
+     * keeps running and switching back is instant.
+     */
     fun showWeb(url: String) = main.post {
         webUrl = url
+        val aa = presentation as? AaCarPresentation
+        if (aa != null) {
+            aa.showWeb()
+            mode = Mode.WEB
+            return@post
+        }
         mode = Mode.WEB
         showCurrent()
+    }
+
+    /** Back to Android Auto, still running underneath. Does nothing if it isn't up. */
+    fun showAaAgain() = main.post {
+        val aa = presentation as? AaCarPresentation ?: return@post
+        aa.showAa()
+        mode = Mode.AA
     }
 
     /**
@@ -123,6 +140,7 @@ class CarDisplay(
             onSurface = { s -> aaOnSurface?.invoke(s) },
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
             onMenu = onMenu,
+            webUrl = webUrl ?: DEFAULT_WEB_URL,
         )
     }
 
@@ -137,13 +155,21 @@ class CarDisplay(
     }
 
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
-    /** Back inside the web page, or out to the status screen when it has nowhere left to go. */
+    /** Back inside the page; out of it when there is nowhere left to go. */
     fun webBack() = main.post {
-        val went = (presentation as? CarWebPresentation)?.goBack() ?: false
-        if (!went) showStatus(CarScreen.CLOSED)
+        when (val p = presentation) {
+            is AaCarPresentation -> if (!p.webBack()) { p.showAa(); mode = Mode.AA }
+            is CarWebPresentation -> if (!p.goBack()) showStatus(CarScreen.CLOSED)
+            else -> showStatus(CarScreen.CLOSED)
+        }
     }
 
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
+
+    private companion object {
+        /** Only used if the streaming page is opened from the strip before any URL has been set. */
+        const val DEFAULT_WEB_URL = "https://m.youtube.com"
+    }
 
     fun release() = main.post {
         presentation?.dismiss()

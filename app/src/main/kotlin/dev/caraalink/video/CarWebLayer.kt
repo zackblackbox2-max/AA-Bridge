@@ -1,0 +1,177 @@
+package dev.caraalink.video
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+
+/**
+ * The streaming page as a view rather than a screen of its own, so it can sit
+ * on top of a live Android Auto session instead of replacing it.
+ *
+ * It keeps its page and its sign-ins: cookies go to disk, and hiding the layer
+ * only hides it -- the page is never unloaded, so switching back lands where
+ * the driver left off, still signed in and still playing.
+ *
+ * Sound does not travel over the mirror link; the page's audio follows the
+ * phone's usual output, which in a car normally means Bluetooth to the stereo.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class CarWebLayer(context: Context) : LinearLayout(context) {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val web: WebView
+    private val keyboard: CarKeyboard
+    private var loaded: String? = null
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(Color.BLACK)
+
+        web = WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            // Signing in is the point of keeping this page; without storage the account is
+            // forgotten the moment the car disconnects.
+            settings.databaseEnabled = true
+            // A page will not start playing until something taps it otherwise, and on a car screen
+            // that tap is awkward to aim.
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // A WebView names itself with "; wv" and a "Version/4.0" token, and many sites serve it
+            // a cut-down page. Without them it reads as the phone's ordinary Chrome.
+            settings.userAgentString = browserUserAgent(settings.userAgentString)
+            webChromeClient = WebChromeClient()
+            setBackgroundColor(Color.BLACK)
+        }
+        // Sign-in flows hand off between accounts.google.com and the site, so both the site's own
+        // cookies and the ones set along the way have to be kept, and written to disk rather than
+        // held for the life of the process.
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        // Re-armed per page: a new document starts without our listeners.
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                view.evaluateJavascript(FOCUS_SCRIPT, null)
+                CookieManager.getInstance().flush()
+            }
+        }
+        // The page can tell us one thing: that a text box has the cursor.
+        web.addJavascriptInterface(
+            object {
+                @android.webkit.JavascriptInterface
+                fun editing(on: Boolean) {
+                    main.post { showKeyboard(on) }
+                }
+            },
+            "AABridge",
+        )
+        addView(web, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Under the page, not over it, so the page reflows and the box being typed in stays in view.
+        keyboard = CarKeyboard(
+            context,
+            onText = { text -> js(insertTextScript(text)) },
+            onBackspace = { js(DELETE_SCRIPT) },
+            onEnter = { js(ENTER_SCRIPT) },
+            onHide = { showKeyboard(false) },
+        ).apply { visibility = View.GONE }
+        addView(keyboard, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Opens [url] the first time; later calls leave the page where the driver left it. */
+    fun open(url: String) {
+        if (loaded == url) return
+        loaded = url
+        web.loadUrl(url)
+    }
+
+    /** One step back in the page's history. False when there is none, so the host can leave the page. */
+    fun goBack(): Boolean {
+        if (!web.canGoBack()) return false
+        web.goBack()
+        return true
+    }
+
+    /**
+     * Called when the layer is hidden. The page is deliberately NOT paused:
+     * whatever is playing keeps playing, so the driver can listen to it with
+     * Android Auto's map on screen and switch back to the picture at will.
+     * Only the keyboard goes away, and the cookies are written out while we
+     * have a quiet moment.
+     */
+    fun onHidden() {
+        showKeyboard(false)
+        CookieManager.getInstance().flush()
+    }
+
+    fun release() {
+        CookieManager.getInstance().flush()
+        web.destroy()
+    }
+
+    private fun showKeyboard(show: Boolean) {
+        keyboard.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun js(script: String) = web.evaluateJavascript(script, null)
+
+    companion object {
+        /**
+         * Watches the page for a text box taking the cursor and says so, so the
+         * keyboard appears by itself. `AABridge.editing` is the only thing the
+         * page can call back into; nothing else of ours is exposed to it.
+         */
+        const val FOCUS_SCRIPT = """(function(){if(window.__aab)return;window.__aab=1;
+function ed(e){if(!e)return false;var t=e.tagName;if(t==='TEXTAREA')return true;
+if(t==='INPUT'){var k=(e.type||'text').toLowerCase();return ['text','search','email','url','tel','password','number'].indexOf(k)>=0;}
+return !!e.isContentEditable;}
+document.addEventListener('focusin',function(ev){if(ed(ev.target))AABridge.editing(true);},true);
+document.addEventListener('click',function(ev){if(ed(ev.target))AABridge.editing(true);},true);
+document.addEventListener('focusout',function(){setTimeout(function(){if(!ed(document.activeElement))AABridge.editing(false);},200);},true);
+if(ed(document.activeElement))AABridge.editing(true);})()"""
+
+        /** Deletes the character before the cursor, as Backspace would. */
+        const val DELETE_SCRIPT = "document.execCommand('delete',false,null)"
+
+        /** Enter: the key events a page listens for, then the form's own submit for pages that only watch that. */
+        const val ENTER_SCRIPT = """(function(){var e=document.activeElement;if(!e)return;
+var keep=['keydown','keypress','keyup'].map(function(t){return e.dispatchEvent(new KeyboardEvent(t,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));});
+if(keep[0]&&e.form){if(e.form.requestSubmit)e.form.requestSubmit();else e.form.submit();}})()"""
+
+        /** Types [text] at the cursor the way the page's own input would, so the page sees a real edit. */
+        fun insertTextScript(text: String): String = "document.execCommand('insertText',false,${jsString(text)})"
+
+        /** [text] as a JavaScript string literal. */
+        fun jsString(text: String): String = buildString {
+            append('"')
+            for (c in text) when {
+                c == '"' -> append("\\\"")
+                c == '\\' -> append("\\\\")
+                c == '\n' -> append("\\n")
+                c < ' ' || c == ' ' || c == ' ' || c == '<' -> append("\\u%04x".format(c.code))
+                else -> append(c)
+            }
+            append('"')
+        }
+
+        /**
+         * The embedded browser names itself with "; wv" and a "Version/4.0"
+         * token, and many sites serve it a cut-down page or none at all.
+         * Without them it reads as the phone's ordinary Chrome.
+         */
+        fun browserUserAgent(webViewUserAgent: String): String =
+            webViewUserAgent.replace("; wv)", ")").replace(Regex(" Version/\\d+\\.\\d+"), "")
+    }
+}
