@@ -92,6 +92,7 @@ class UsbLinkForegroundService : Service() {
     private var wifiWatch: BroadcastReceiver? = null
     /** Quick retries used in the current hold chain, so a P2P fault can't spin forever. */
     private var quickRetries = 0
+    private var wirelessStartedAt = 0L
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
 
@@ -357,6 +358,7 @@ class UsbLinkForegroundService : Service() {
                 phase = ConnectionPhase.DISCONNECTED, target = target)
         }
         startWirelessSession()
+        if (wirelessStartedAt == 0L) wirelessStartedAt = android.os.SystemClock.elapsedRealtime()
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         requestCarWifi(target)
         autoSearch = auto
@@ -465,6 +467,7 @@ class UsbLinkForegroundService : Service() {
         reconnectUntil = 0L
         wirelessStreamed = true
         quickRetries = 0
+        wirelessStartedAt = 0L
         AppSettings.setWirelessCar(this, target)
         // Recorded from a session that actually worked, so the Wi-Fi request below has a name to ask for.
         if (target.address.startsWith(WirelessLink.SOFTAP_PREFIX)) {
@@ -560,7 +563,8 @@ class UsbLinkForegroundService : Service() {
 
     private fun endWireless(phase: WirelessPhase) {
         stopWifiWatch()
-        wirelessLog.log("wireless ended: $phase")
+        val tried = if (wirelessStartedAt == 0L) "" else " after ${(android.os.SystemClock.elapsedRealtime() - wirelessStartedAt) / 1000}s"
+        wirelessLog.log("wireless ended: $phase$tried (auto=$autoSearch, quickRetries=$quickRetries)")
         val shown = phaseToShow(phase, autoSearch, wirelessStreamed)
         ConnectionStateHolder.update { it.copy(wireless = shown) }
         stopping = true
@@ -748,11 +752,23 @@ class UsbLinkForegroundService : Service() {
         /** QDLink ignores a cable session within 6 s of the last one (Shams-eldin's Emgrand Auto, from QDLink's code). */
         private val QD_RECONNECT_DELAYS_MS = longArrayOf(6_000, 6_000, 10_000, 30_000, 60_000)
         private const val OPEN_TO_RECONNECT_ID = 4
-        private const val SEARCH_TIMEOUT_MS = 30_000L
-        private const val AUTO_SEARCH_TIMEOUT_MS = 180_000L
+        /**
+         * A head unit powered on with the car takes its time: the hotspot has to come up and its
+         * phone-link page has to be opened before it answers us at all. Half a minute was short
+         * enough that the app regularly gave up while the car was still booting.
+         */
+        private const val SEARCH_TIMEOUT_MS = 90_000L
+
+        /**
+         * Longer again when nothing started this by hand, because nobody is watching to try again
+         * and giving up early costs the whole drive. This is a backstop against searching forever,
+         * not a judgement that the car is absent.
+         */
+        private const val AUTO_SEARCH_TIMEOUT_MS = 600_000L
         /** How long a held search waits for Wi-Fi before giving up for good. */
         private const val WIFI_WAIT_MS = 180_000L
-        private const val MAX_QUICK_RETRIES = 3
+        /** 5 s apart, so about a minute of retrying rather than fifteen seconds. */
+        private const val MAX_QUICK_RETRIES = 12
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
         private const val HELLO_WAIT_MS = 3_000L
