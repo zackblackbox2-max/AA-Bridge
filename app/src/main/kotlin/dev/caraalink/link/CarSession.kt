@@ -41,7 +41,7 @@ class CarSession(
         // A method, not a lambda over `display`: the property is still being built here.
         onYouTube = { openYouTube() },
         onMenu = { closeAa() },
-        onStreamMode = { streaming -> applyStreamBitrate(streaming) },
+        onStream = { closeAa(); openYouTube() },
     )
 
     /** Puts the streaming page on the car screen. Its Home button returns to the status screen. */
@@ -57,6 +57,7 @@ class CarSession(
 
     private fun openYouTube() {
         logger.log("car screen: opening the streaming page")
+        applyStreamBitrate(true)
         display.showWeb("https://m.youtube.com")
     }
 
@@ -192,6 +193,8 @@ class CarSession(
 
     private fun openAndroidAuto() {
         if (released) return
+        // Back to Android Auto's own rate; the streaming rate is for full-motion video only.
+        applyStreamBitrate(false)
         if (dev.caraalink.aa.AaSessionProbe.active != null) {
             showAaSurface()
             return

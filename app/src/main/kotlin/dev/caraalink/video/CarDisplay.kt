@@ -25,8 +25,8 @@ class CarDisplay(
     private val onYouTube: () -> Unit = {},
     /** Long-pressed the swap button: leave Android Auto altogether. */
     private val onMenu: () -> Unit = {},
-    /** True while the streaming page is on the car screen, so the encoder can be re-rated. */
-    private val onStreamMode: (Boolean) -> Unit = {},
+    /** Leave Android Auto and hand the screen to the streaming page. */
+    private val onStream: () -> Unit = {},
 ) {
     enum class Mode { STATUS, AA, WEB }
 
@@ -41,6 +41,22 @@ class CarDisplay(
         private set
     private var touchDownAt = 0L
     private var webUrl: String? = null
+
+    /**
+     * One streaming page for the whole session, lent to whichever screen is
+     * showing. There used to be two -- one inside the Android Auto screen and
+     * one standing on its own -- so the same site was open twice over, each
+     * with its own place in the video, and switching between the two screens
+     * swapped which one you were looking at.
+     */
+    private var webLayer: CarWebLayer? = null
+
+    private fun lendWebLayer(): CarWebLayer {
+        val layer = webLayer ?: CarWebLayer(context).also { webLayer = it }
+        // A view belongs to one parent; the screen that had it last is being dismissed.
+        (layer.parent as? android.view.ViewGroup)?.removeView(layer)
+        return layer
+    }
 
     /** Point the car display at a (new) encoder surface of [w]x[h]. */
     fun attach(surface: Surface, w: Int, h: Int) = main.post {
@@ -64,27 +80,15 @@ class CarDisplay(
     }
 
     /**
-     * Puts the streaming page on the car screen. With a live Android Auto
-     * session it goes on top of it -- nothing is dismissed, so Android Auto
-     * keeps running and switching back is instant.
+     * Puts the streaming page on the car screen, with the screen to itself.
+     * It used to be stacked over a running Android Auto session so neither had
+     * to stop; that kept switching instant but the page stuttered, because
+     * Android Auto went on decoding and feeding us video underneath it.
      */
     fun showWeb(url: String) = main.post {
         webUrl = url
-        val aa = presentation as? AaCarPresentation
-        if (aa != null) {
-            aa.showWeb()
-            mode = Mode.WEB
-            return@post
-        }
         mode = Mode.WEB
         showCurrent()
-    }
-
-    /** Back to Android Auto, still running underneath. Does nothing if it isn't up. */
-    fun showAaAgain() = main.post {
-        val aa = presentation as? AaCarPresentation ?: return@post
-        aa.showAa()
-        mode = Mode.AA
     }
 
     /**
@@ -117,11 +121,17 @@ class CarDisplay(
 
     private fun showCurrent() {
         val display = carDisplay?.display ?: return
+        // The page leaves the old screen before that screen is torn down, never after.
+        webLayer?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         presentation?.dismiss()
         presentation = try {
             when {
                 mode == Mode.WEB && webUrl != null ->
-                    CarWebPresentation(context, display, webUrl!!) { showStatus(CarScreen.CLOSED) }
+                    CarWebPresentation(
+                        context, display, webUrl!!, lendWebLayer(),
+                        onNavigation = onOpenAa,
+                        onHome = { showStatus(CarScreen.CLOSED) },
+                    )
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
@@ -142,8 +152,7 @@ class CarDisplay(
             onSurface = { s -> aaOnSurface?.invoke(s) },
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
             onMenu = onMenu,
-            webUrl = webUrl ?: DEFAULT_WEB_URL,
-            onStreamMode = onStreamMode,
+            onStream = onStream,
         )
     }
 
@@ -160,17 +169,12 @@ class CarDisplay(
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     /** Back inside the page; out of it when there is nowhere left to go. */
     fun webBack() = main.post {
-        when (val p = presentation) {
-            is AaCarPresentation -> if (!p.webBack()) { p.showAa(); mode = Mode.AA }
-            is CarWebPresentation -> if (!p.goBack()) showStatus(CarScreen.CLOSED)
-            else -> showStatus(CarScreen.CLOSED)
-        }
+        val page = presentation as? CarWebPresentation
+        if (page == null || !page.goBack()) showStatus(CarScreen.CLOSED)
     }
 
     /** The car has gone: whatever the streaming page was playing stops with it. */
-    fun pauseStream() = main.post {
-        (presentation as? AaCarPresentation)?.pauseStream()
-    }
+    fun pauseStream() = main.post { webLayer?.pausePlayback() }
 
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
@@ -182,6 +186,8 @@ class CarDisplay(
     fun release() = main.post {
         presentation?.dismiss()
         presentation = null
+        webLayer?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.release() }
+        webLayer = null
         carDisplay?.release()
         carDisplay = null
     }

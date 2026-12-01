@@ -23,10 +23,12 @@ class CarWebPresentation(
     context: Context,
     display: Display,
     private val url: String,
+    /** The session's one streaming page, lent by [CarDisplay]; this screen does not own it. */
+    private val layer: CarWebLayer,
+    /** Back to Android Auto, which was closed to give this page the screen. */
+    private val onNavigation: () -> Unit,
     private val onHome: () -> Unit,
 ) : Presentation(context, display) {
-
-    private var layer: CarWebLayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,28 +45,24 @@ class CarWebPresentation(
             setBackgroundColor(BAR)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        bar.addView(barButton(R.string.car_home) { onHome() })
-        bar.addView(barButton(R.string.car_back) { if (layer?.goBack() != true) onHome() })
+        // U+21C4, the same swap mark the Android Auto screen carries, so one button means one
+        // thing on both: go to the other one.
+        bar.addView(barButton("\u21C4") { onNavigation() })
+        bar.addView(barButton(context.getString(R.string.car_home)) { onHome() })
+        bar.addView(barButton(context.getString(R.string.car_back)) { if (!layer.goBack()) onHome() })
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val web = CarWebLayer(context)
-        layer = web
-        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        layer.visibility = android.view.View.VISIBLE
+        root.addView(layer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        web.open(url)
+        layer.open(url)
     }
 
     /** One step back in the page's own history. */
-    fun goBack(): Boolean = layer?.goBack() ?: false
+    fun goBack(): Boolean = layer.goBack()
 
-    override fun onStop() {
-        super.onStop()
-        layer?.release()
-        layer = null
-    }
-
-    private fun barButton(label: Int, onTap: () -> Unit) = TextView(context).apply {
-        setText(label)
+    private fun barButton(label: String, onTap: () -> Unit) = TextView(context).apply {
+        text = label
         textSize = 18f
         setTextColor(Color.WHITE)
         typeface = Typeface.DEFAULT_BOLD

@@ -46,22 +46,15 @@ class AaCarPresentation(
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
     /** Leaves Android Auto altogether, back to the status screen. */
     private val onMenu: () -> Unit,
-    /** The page the streaming layer should open the first time it is shown. */
-    private val webUrl: String,
-    /** True while the streaming page is on screen, so the encoder can be re-rated for video. */
-    private val onStreamMode: (Boolean) -> Unit,
+    /** Leave Android Auto and give the streaming page the screen to itself. */
+    private val onStream: () -> Unit,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
-    private lateinit var webLayer: CarWebLayer
     private lateinit var swapKey: TextView
-    private lateinit var backKey: TextView
     private var welcome: View? = null
     private var chosen = false
-
-    /** True while the streaming page covers Android Auto. Android Auto keeps running underneath. */
-    val onWeb: Boolean get() = ::webLayer.isInitialized && webLayer.visibility == View.VISIBLE
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,14 +173,7 @@ class AaCarPresentation(
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(starting, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // The streaming page sits ON TOP of Android Auto rather than in place of it. Android Auto
-        // keeps its socket, keeps decoding into the texture below and keeps playing; the car is
-        // sent whatever this display shows, so covering the texture is all switching needs to do.
-        // Nothing is torn down, so coming back is instant and the session never has to restart.
-        webLayer = CarWebLayer(context).apply { visibility = View.GONE }
-        root.addView(webLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        // Always on screen, and added last so it stays above the streaming page too. The first
+        // Always on screen, and added last so it stays above everything else. The first
         // version hid this behind a dot that had to be found and tapped before anything appeared;
         // on a moving car screen that is one interaction too many, and in practice it was never used.
         // Both choices are now visible at all times and one tap apart.
@@ -201,46 +187,32 @@ class AaCarPresentation(
         setContentView(root)
     }
 
-    /** Puts the streaming page over Android Auto, which keeps running underneath. */
-    fun showWeb() {
+    /**
+     * Hands the screen to the streaming page. Android Auto closes rather than carrying on behind
+     * it: left running it keeps decoding into the texture below and feeding us video nobody is
+     * looking at, and the page stutters for its sake. The page keeps its place and its sign-in
+     * either way -- [CarDisplay] owns it, not whichever screen happens to be up.
+     */
+    fun goToStream() {
         welcomeDone()
-        webLayer.open(webUrl)
-        webLayer.visibility = View.VISIBLE
-        backKey.visibility = View.VISIBLE
-        onStreamMode(true)
+        onStream()
     }
 
-    /** Uncovers Android Auto. The page stays loaded and signed in for next time. */
-    fun showAa() {
+    /** Stays on Android Auto; only takes the chooser down. */
+    fun stayOnAa() {
         welcomeDone()
-        webLayer.visibility = View.GONE
-        webLayer.onHidden()
-        backKey.visibility = View.GONE
-        onStreamMode(false)
     }
 
-    /** Stops the page playing, for when the car link has gone. */
-    fun pauseStream() {
-        if (::webLayer.isInitialized) webLayer.pausePlayback()
-    }
-
-    /** Back inside the page. False when it has nowhere to go, so the caller can uncover Android Auto. */
-    fun webBack(): Boolean = ::webLayer.isInitialized && webLayer.goBack()
-
-    /** One button that swaps between the two, plus Back once a page is up. */
+    /** The swap button: one tap to the streaming page, a long press out of Android Auto entirely. */
     private fun buildSwitcher(): View {
         val row = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // U+21C4: the two reversed arrows that mean "swap". A long press leaves Android Auto
-        // entirely, back to the car's own menu.
-        swapKey = switchKey("\u21C4", 22f) { if (onWeb) showAa() else showWeb() }
+        // U+21C4: the two reversed arrows that mean "swap".
+        swapKey = switchKey("\u21C4", 22f) { goToStream() }
         swapKey.setOnLongClickListener { onMenu(); true }
-        backKey = switchKey("\u2190", 22f) { if (!webBack()) showAa() }
-        backKey.visibility = View.GONE
         row.addView(swapKey)
-        row.addView(backKey)
         return row
     }
 
@@ -259,8 +231,8 @@ class AaCarPresentation(
             setPadding(0, 0, 0, dp(18))
         })
         val row = android.widget.LinearLayout(context).apply { gravity = Gravity.CENTER }
-        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { showAa() })
-        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { showWeb() })
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { stayOnAa() })
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { goToStream() })
         column.addView(row)
         return column
     }
@@ -285,7 +257,7 @@ class AaCarPresentation(
         layoutParams = android.widget.LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { marginEnd = dp(14) }
-        setOnClickListener { welcomeDone(); onTap() }
+        setOnClickListener { onTap() }
     }
 
     /** The welcome screen has done its job once either option is picked. */
@@ -310,11 +282,6 @@ class AaCarPresentation(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { marginEnd = dp(6) }
         setOnClickListener { onTap() }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (::webLayer.isInitialized) webLayer.release()
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(
