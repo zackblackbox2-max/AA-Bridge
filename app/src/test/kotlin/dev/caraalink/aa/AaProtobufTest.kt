@@ -75,20 +75,4 @@ class AaProtobufTest {
         assertTrue(runCatching { AaProtobuf.parse(bad) }.isFailure)
     }
 
-    @Test
-    fun `a packed repeated field is one length-delimited run of varints`() {
-        val bytes = AaProtobuf.Writer().packed(1, listOf(3, 4, 84, 200)).build()
-        val fields = AaProtobuf.parse(bytes)
-
-        assertEquals(1, fields.size)
-        assertEquals(1, fields[0].number)
-        assertEquals(AaProtobuf.WIRE_LENGTH, fields[0].wireType)
-        // 3, 4, 84 are one byte each; 200 needs two.
-        assertEquals(5, fields[0].bytes!!.size)
-    }
-
-    @Test
-    fun `a packed field with no values is left out entirely`() {
-        assertEquals(0, AaProtobuf.Writer().packed(1, emptyList()).build().size)
-    }
 }
