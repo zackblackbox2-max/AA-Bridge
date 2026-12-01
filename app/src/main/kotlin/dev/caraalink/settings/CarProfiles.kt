@@ -35,7 +35,6 @@ object CarProfiles {
         "aa_fill_mode",
         "aa_auto_crop",
         "aa_audio_route",
-        CarKeys.PREF_KEY,
     )
 
     private fun store(context: Context) = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
