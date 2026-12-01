@@ -110,7 +110,7 @@ object AppSettings {
      * dropping frames instead. Tunable because only the car can settle it.
      */
     fun streamBitrateKbps(context: Context): Int =
-        prefs(context).getString("video_bitrate_stream_kbps", "14000")?.toIntOrNull() ?: 14000
+        prefs(context).getString("video_bitrate_stream_kbps", "9000")?.toIntOrNull() ?: 9000
 
     /**
      * Auto-detect replicates the exact formula CarDisplay.attach() already

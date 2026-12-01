@@ -98,6 +98,34 @@ object CarBluetooth {
     fun hasPermission(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
         context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Records the car's Bluetooth device the first time a wireless session works, so the
+     * ACL_CONNECTED broadcast has something to match on later.
+     *
+     * Installing a new build clears this along with every other setting, and until it is set the
+     * receiver returns on its first line -- which is why auto-connect kept going missing after an
+     * update. Only acts when exactly one paired device reports itself as a car kit; with none or
+     * several there is nothing to infer and Settings stays the way to say which.
+     */
+    @SuppressLint("MissingPermission")
+    fun rememberCarIfUnset(context: Context) {
+        if (AppSettings.carBluetooth(context) != null) return
+        if (!hasPermission(context)) return
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val cars = runCatching {
+            adapter.bondedDevices.orEmpty()
+                .filter { isCar(it.bluetoothClass?.deviceClass) }
+                .map { RememberedCar(it.name ?: it.address, it.address) }
+        }.getOrDefault(emptyList())
+        val log = DiagnosticLogger(context, "wireless")
+        if (cars.size != 1) {
+            log.log("no car Bluetooth device remembered: ${cars.size} paired car kits, needs choosing in Settings")
+            return
+        }
+        AppSettings.setCarBluetooth(context, cars[0])
+        log.log("remembered '${cars[0].name}' as the car's Bluetooth device")
+    }
+
     /** The phone's paired Bluetooth devices, for choosing which one is the car. */
     @SuppressLint("MissingPermission")
     fun paired(context: Context): List<RememberedCar> {

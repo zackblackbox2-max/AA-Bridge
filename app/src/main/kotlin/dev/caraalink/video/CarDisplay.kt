@@ -167,6 +167,11 @@ class CarDisplay(
         }
     }
 
+    /** The car has gone: whatever the streaming page was playing stops with it. */
+    fun pauseStream() = main.post {
+        (presentation as? AaCarPresentation)?.pauseStream()
+    }
+
     fun redraw() = main.post { presentation?.window?.decorView?.invalidate() }
 
     private companion object {

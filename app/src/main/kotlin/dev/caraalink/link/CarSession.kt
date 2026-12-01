@@ -134,6 +134,7 @@ class CarSession(
 
     private fun release() {
         released = true
+        display.pauseStream()
         dev.caraalink.diagnostics.DriveLog.onEnded(context)
         aaWatchdog.removeCallbacksAndMessages(null)
         pollThread?.interrupt()

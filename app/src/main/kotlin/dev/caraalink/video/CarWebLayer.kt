@@ -116,6 +116,16 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
         CookieManager.getInstance().flush()
     }
 
+    /**
+     * Stops whatever is playing. Hiding the layer deliberately leaves it running so the driver can
+     * listen with the map up, but once the car is gone there is nothing to listen on and the phone
+     * would otherwise carry on playing to itself.
+     */
+    fun pausePlayback() {
+        js("document.querySelectorAll('video,audio').forEach(function(m){try{m.pause();}catch(e){}})")
+        web.onPause()
+    }
+
     fun release() {
         CookieManager.getInstance().flush()
         web.destroy()

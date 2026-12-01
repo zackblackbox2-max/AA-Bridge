@@ -484,6 +484,8 @@ class UsbLinkForegroundService : Service() {
         quickRetries = 0
         wirelessStartedAt = 0L
         AppSettings.setWirelessCar(this, target)
+        // The session proves this is the car; its Bluetooth is what wakes us next time.
+        dev.caraalink.wireless.CarBluetooth.rememberCarIfUnset(this)
         // Recorded from a session that actually worked, so the Wi-Fi request below has a name to ask for.
         if (target.address.startsWith(WirelessLink.SOFTAP_PREFIX)) {
             wirelessLink?.ssid()?.let { AppSettings.setWirelessSsid(this, it) }

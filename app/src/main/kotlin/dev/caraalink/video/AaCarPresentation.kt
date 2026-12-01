@@ -58,6 +58,7 @@ class AaCarPresentation(
     private lateinit var swapKey: TextView
     private lateinit var backKey: TextView
     private var welcome: View? = null
+    private var chosen = false
 
     /** True while the streaming page covers Android Auto. Android Auto keeps running underneath. */
     val onWeb: Boolean get() = ::webLayer.isInitialized && webLayer.visibility == View.VISIBLE
@@ -84,7 +85,10 @@ class AaCarPresentation(
                 return true
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                if (starting.visibility != View.GONE) starting.visibility = View.GONE
+                // Only a choice takes this down. It used to go on Android Auto's first frame,
+                // which is why the chooser appeared for a moment and was then swept aside by
+                // Android Auto before it could be read, let alone used.
+                if (chosen && starting.visibility != View.GONE) starting.visibility = View.GONE
             }
         }
         // Multi-touch (pinch/rotate): AA's TouchEvent.touch_location is a
@@ -215,6 +219,11 @@ class AaCarPresentation(
         onStreamMode(false)
     }
 
+    /** Stops the page playing, for when the car link has gone. */
+    fun pauseStream() {
+        if (::webLayer.isInitialized) webLayer.pausePlayback()
+    }
+
     /** Back inside the page. False when it has nowhere to go, so the caller can uncover Android Auto. */
     fun webBack(): Boolean = ::webLayer.isInitialized && webLayer.goBack()
 
@@ -281,6 +290,7 @@ class AaCarPresentation(
 
     /** The welcome screen has done its job once either option is picked. */
     private fun welcomeDone() {
+        chosen = true
         welcome?.visibility = View.GONE
     }
 
