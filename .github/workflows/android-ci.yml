@@ -26,6 +26,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Caches ~/.gradle/caches and ~/.gradle/wrapper between runs. Without it every build
+          # re-downloaded the Gradle distribution and the whole plugin classpath from Maven
+          # Central, which eventually answered 429 Too Many Requests and failed the build
+          # before it reached any code.
+          cache: gradle
 
       - name: Accept Android SDK licenses
         run: |
