@@ -76,7 +76,8 @@ class CarSession(
       */
     private fun offerCarScreenControls() {
         dev.caraalink.video.CarScreenBus.onShowMenu = { main.post { closeAa() } }
-        dev.caraalink.video.CarScreenBus.onShowYouTube = { main.post { closeAa(); openYouTube() } }
+        // No longer closes Android Auto first: the page goes over it and both keep running.
+        dev.caraalink.video.CarScreenBus.onShowYouTube = { main.post { openYouTube() } }
     }
 
     fun start(): Boolean {
@@ -479,36 +480,14 @@ class CarSession(
         display.touch(action, fx, fy)
     }
 
-    private var lastKey = -1
-    private var lastKeyAt = 0L
-
     override fun onKey(key: Int) {
-        // The car's key event has no press or release in it. If a head unit sends one for each, a button
-        // would act twice, so the same key again within a moment is the same press. The log shows which it is.
-        val now = android.os.SystemClock.uptimeMillis()
-        val repeat = isKeyRepeat(key, lastKey, now - lastKeyAt)
-        lastKey = key
-        lastKeyAt = now
-        if (repeat) {
-            logger.log("car key $key again within ${KEY_REPEAT_MS}ms -- same press, ignored")
-            return
-        }
-        val action = dev.caraalink.settings.CarKeys.actionFor(context, key)
-        logger.log("car key $key -> $action")
-        dev.caraalink.settings.CarKeys.report(key)
+        logger.log("car key $key")
+        if (key != MirrorControlChannel.KEY_HOME && key != MirrorControlChannel.KEY_BACK) return
+        // On a web page Back walks the page's own history; anywhere else both keys leave Android Auto.
         if (display.mode == dev.caraalink.video.CarDisplay.Mode.WEB) {
-            when (action) {
-                dev.caraalink.settings.CarKeyAction.BACK -> display.webBack()
-                dev.caraalink.settings.CarKeyAction.CLOSE_AA, dev.caraalink.settings.CarKeyAction.HOME ->
-                    display.showStatus(CarScreen.CLOSED)
-                else -> {}
-            }
-            return
-        }
-        val keycode = action.aaKeycode
-        when {
-            action == dev.caraalink.settings.CarKeyAction.CLOSE_AA -> closeAa()
-            keycode != null -> dev.caraalink.aa.AaSessionProbe.active?.sendKey(keycode)
+            if (key == MirrorControlChannel.KEY_BACK) display.webBack() else display.showStatus(CarScreen.CLOSED)
+        } else {
+            closeAa()
         }
     }
 
@@ -638,12 +617,6 @@ class CarSession(
         private const val NOT_RESPONDING_RETRY_MS = 5_000L
 
         private const val LOST_SERVER_MS = 30_000L
-
-        /** Two reports of one key closer together than this are one press, not two. */
-        private const val KEY_REPEAT_MS = 300L
-
-        internal fun isKeyRepeat(key: Int, lastKey: Int, sinceLastMs: Long): Boolean =
-            key == lastKey && sinceLastMs in 0 until KEY_REPEAT_MS
 
         /** Automatic reopens (restarts, retries, polls) must not undo an unplug or a deliberate exit. */
         internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean =
