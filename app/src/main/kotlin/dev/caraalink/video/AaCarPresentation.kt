@@ -52,11 +52,10 @@ class AaCarPresentation(
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var webLayer: CarWebLayer
-    private lateinit var strip: View
+    private lateinit var navKey: TextView
+    private lateinit var streamKey: TextView
     private lateinit var backKey: TextView
-    private val hideStrip = Runnable { if (::strip.isInitialized) strip.visibility = View.GONE }
 
     /** True while the streaming page covers Android Auto. Android Auto keeps running underneath. */
     val onWeb: Boolean get() = ::webLayer.isInitialized && webLayer.visibility == View.VISIBLE
@@ -186,30 +185,18 @@ class AaCarPresentation(
         webLayer = CarWebLayer(context).apply { visibility = View.GONE }
         root.addView(webLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // The chooser, hidden until asked for: a strip across the top costs a fifth of a 536px-tall
-        // car screen if left up, and the driver only needs it at the moment of switching.
-        strip = buildStrip()
-        root.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-
-        // Always there, so the strip is always one tap away. Small and dim: it covers a corner of
-        // the map for as long as the car is connected.
-        root.addView(menuDot(), FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.END).apply {
+        // Always on screen, and added last so it stays above the streaming page too. The first
+        // version hid this behind a dot that had to be found and tapped before anything appeared;
+        // on a moving car screen that is one interaction too many, and in practice it was never used.
+        // Both choices are now visible at all times and one tap apart.
+        root.addView(buildSwitcher(), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START,
+        ).apply {
             topMargin = dp(6)
-            marginEnd = dp(6)
+            marginStart = dp(6)
         })
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
-    }
-
-    /** Shows the chooser, or hides it again if it is already up. */
-    private fun toggleStrip() {
-        strip.visibility = if (strip.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        armAutoHide()
-    }
-
-    private fun armAutoHide() {
-        main.removeCallbacks(hideStrip)
-        if (strip.visibility == View.VISIBLE) main.postDelayed(hideStrip, STRIP_MS)
     }
 
     /** Puts the streaming page over Android Auto, which keeps running underneath. */
@@ -217,7 +204,7 @@ class AaCarPresentation(
         webLayer.open(webUrl)
         webLayer.visibility = View.VISIBLE
         backKey.visibility = View.VISIBLE
-        strip.visibility = View.GONE
+        markActive(streamKey)
     }
 
     /** Uncovers Android Auto. The page stays loaded and signed in for next time. */
@@ -225,64 +212,59 @@ class AaCarPresentation(
         webLayer.visibility = View.GONE
         webLayer.onHidden()
         backKey.visibility = View.GONE
-        strip.visibility = View.GONE
+        markActive(navKey)
+    }
+
+    /** The one you are looking at is lit; the other is dim, so the switch reads at a glance. */
+    private fun markActive(active: TextView) {
+        for (key in listOf(navKey, streamKey)) {
+            (key.background as? android.graphics.drawable.GradientDrawable)
+                ?.setColor(if (key === active) ACTIVE else IDLE)
+        }
     }
 
     /** Back inside the page. False when it has nowhere to go, so the caller can uncover Android Auto. */
     fun webBack(): Boolean = ::webLayer.isInitialized && webLayer.goBack()
 
-    private fun buildStrip(): View {
+    /** Navigation and Stream side by side in the top-left corner, plus Back once a page is up. */
+    private fun buildSwitcher(): View {
         val row = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0xE6101418.toInt())
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            visibility = View.GONE
         }
-        row.addView(stripKey(dev.caraalink.R.string.car_tab_navigation) { showAa() })
-        row.addView(stripKey(dev.caraalink.R.string.car_tab_stream) { showWeb() })
-        backKey = stripKey(dev.caraalink.R.string.car_back) { if (!webBack()) showAa() }
+        // A long press on Navigation leaves Android Auto entirely, back to the car's own menu.
+        navKey = switchKey(dev.caraalink.R.string.car_tab_navigation) { showAa() }
+        navKey.setOnLongClickListener { onMenu(); true }
+        streamKey = switchKey(dev.caraalink.R.string.car_tab_stream) { showWeb() }
+        backKey = switchKey(dev.caraalink.R.string.car_back) { if (!webBack()) showAa() }
         backKey.visibility = View.GONE
+        row.addView(navKey)
+        row.addView(streamKey)
         row.addView(backKey)
-        row.addView(stripKey(dev.caraalink.R.string.car_close_aa) { onMenu() })
+        markActive(navKey)
         return row
     }
 
-    private fun stripKey(label: Int, onTap: () -> Unit) = TextView(context).apply {
+    private fun switchKey(label: Int, onTap: () -> Unit) = TextView(context).apply {
         setText(label)
-        textSize = 17f
+        textSize = 15f
         setTextColor(Color.WHITE)
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(22), dp(10), dp(22), dp(10))
+        setPadding(dp(16), dp(8), dp(16), dp(8))
         background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFF263238.toInt())
-            cornerRadius = dp(10).toFloat()
+            setColor(IDLE)
+            cornerRadius = dp(8).toFloat()
         }
         isClickable = true
         layoutParams = android.widget.LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(10) }
-        setOnClickListener { onTap(); armAutoHide() }
-    }
-
-    /** Three dots, the usual sign for a menu, on a dim round background. */
-    private fun menuDot() = TextView(context).apply {
-        text = "\u22EF"
-        textSize = 20f
-        setTextColor(0xB3FFFFFF.toInt())
-        gravity = Gravity.CENTER
-        background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(0x73000000)
-        }
-        isClickable = true
-        setOnClickListener { toggleStrip() }
+        ).apply { marginEnd = dp(6) }
+        setOnClickListener { onTap() }
     }
 
     override fun onStop() {
         super.onStop()
-        main.removeCallbacks(hideStrip)
         if (::webLayer.isInitialized) webLayer.release()
     }
 
@@ -291,7 +273,9 @@ class AaCarPresentation(
     ).toInt()
 
     private companion object {
-        /** The chooser gets out of the way on its own; nobody wants it sitting over the map. */
-        const val STRIP_MS = 6_000L
+        /** Lit: this is what the car is showing. */
+        const val ACTIVE = 0xF20D9488.toInt()
+        /** Dim: tap to switch to it. Dark enough to read over a map or a video. */
+        const val IDLE = 0xB3161C22.toInt()
     }
 }

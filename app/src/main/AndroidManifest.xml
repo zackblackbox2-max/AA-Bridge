@@ -27,6 +27,9 @@
     <!-- ConnectivityManager.requestNetwork() refuses without this; it is a normal permission,
          granted at install. Asking Android to join the car hotspot needs it. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Asked for from Settings, never silently: without it ColorOS freezes the app while
+         parked and the car turning up wakes nothing. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- The companion picker runs a scan to confirm the device, even one already paired. -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <!-- Reading the paired devices, to choose which one is the car, before Android 12. -->

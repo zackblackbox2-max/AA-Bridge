@@ -82,6 +82,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit) 
     val context = LocalContext.current
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
+        BackgroundWakeRow()
         LastDriveRow()
         DashGroup {
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onHelp)
@@ -227,6 +228,43 @@ private fun BluetoothConnectRow() {
 }
 
 /** A dashboard tile holding a few rows. */
+/** True when Android will let this app run and start a service while nothing is on screen. */
+fun ignoringBatteryOptimisations(context: Context): Boolean =
+    (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+        .isIgnoringBatteryOptimizations(context.packageName)
+
+/**
+ * Offered only while the exemption is missing. Without it ColorOS and the other
+ * aggressive Android skins freeze the app soon after the screen goes off, and
+ * the car's Bluetooth turning up wakes nothing -- so connecting needs the app
+ * opened by hand, every drive.
+ */
+@Composable
+private fun BackgroundWakeRow() {
+    val context = LocalContext.current
+    var exempt by remember { mutableStateOf(ignoringBatteryOptimisations(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        exempt = ignoringBatteryOptimisations(context)
+    }
+    if (exempt) return
+    DashGroup {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            overlineContent = { Text(stringResource(R.string.wake_title)) },
+            headlineContent = { Text(stringResource(R.string.wake_action), style = MaterialTheme.typography.bodyLarge, color = Dash.Amber) },
+            supportingContent = { Text(stringResource(R.string.wake_why), color = Dash.Muted) },
+            modifier = Modifier.clickable {
+                // The targeted dialog; Settings' own list is where the user lands if it is refused.
+                val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                    .setData(android.net.Uri.parse("package:" + context.packageName))
+                runCatching { ask.launch(intent) }.onFailure {
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }
+            },
+        )
+    }
+}
+
 /**
  * How the last drive went, in one line. Absent until a drive has actually
  * streamed to a car, so a fresh install shows nothing rather than zeroes.

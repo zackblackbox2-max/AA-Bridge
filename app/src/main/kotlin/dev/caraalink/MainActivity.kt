@@ -45,10 +45,20 @@ class MainActivity : ComponentActivity() {
         val wireless = AppSettings.wirelessCar(this)
         val nearby = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        val ready = bt != null && wireless != null && nearby
+        val association = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            dev.caraalink.wireless.CarCompanion.associated(this)
+        } else {
+            null
+        }
+        val exempt = dev.caraalink.ui.ignoringBatteryOptimisations(this)
+        // Either wake path will do: a companion association is the one Android sanctions, the
+        // remembered Bluetooth device is the fallback for phones that cannot make one.
+        val canWake = association != null || bt != null
+        val ready = canWake && wireless != null && nearby
         dev.caraalink.diagnostics.DiagnosticLogger(this, "wireless").log(
             "auto-connect ${if (ready) "ready" else "NOT ready"}: " +
-                "bluetoothCar=${bt?.name ?: "not set"} wirelessCar=${wireless?.name ?: "not set"} nearbyPermission=$nearby",
+                "association=${association?.name ?: "none"} bluetoothCar=${bt?.name ?: "not set"} " +
+                "wirelessCar=${wireless?.name ?: "not set"} nearbyPermission=$nearby batteryExempt=$exempt",
         )
     }
 
