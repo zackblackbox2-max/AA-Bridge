@@ -59,6 +59,8 @@ class AaCarPresentation(
     private lateinit var swapKey: TextView
     private lateinit var backKey: TextView
     private lateinit var aaArea: FrameLayout
+    private var welcome: View? = null
+    private var chosen = false
 
     /** True while the streaming page covers Android Auto, which keeps its session underneath. */
     val onWeb: Boolean get() = webLayer.visibility == View.VISIBLE
@@ -69,14 +71,9 @@ class AaCarPresentation(
         val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
         val area = FrameLayout(context)
         val texture = TextureView(context)
-        // The handshake can take a while; say so until the first frame lands instead of showing
-        // black. The chooser lives on the status screen, which is shown before this one.
-        val starting = TextView(context).apply {
-            setText(dev.caraalink.R.string.car_starting)
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
+        // The handshake takes a few seconds anyway, so the wait is spent asking what the driver
+        // wants rather than showing a bare label. It stays until one of the two is chosen.
+        val starting = buildWelcome().also { welcome = it }
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 st.setDefaultBufferSize(videoWidth, videoHeight)
@@ -90,7 +87,9 @@ class AaCarPresentation(
                 return true
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                if (starting.visibility != View.GONE) starting.visibility = View.GONE
+                // Only a choice takes this down. Hiding it on Android Auto's first frame is what
+                // made it flash up and vanish before it could be read, let alone used.
+                if (chosen && starting.visibility != View.GONE) starting.visibility = View.GONE
             }
         }
         // Multi-touch (pinch/rotate): AA's TouchEvent.touch_location is a
@@ -199,6 +198,80 @@ class AaCarPresentation(
         })
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
+    }
+
+    /** The screen shown while the session comes up: pick where to start. */
+    private fun buildWelcome(): View {
+        val column = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF070B0E.toInt())
+        }
+        column.addView(TextView(context).apply {
+            setText(dev.caraalink.R.string.car_welcome)
+            textSize = 34f
+            setTextColor(0xFF9FB2BD.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(28))
+        })
+        // Side by side: the car screen is wide and short, so that is the shape that fits it.
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { stayOnAa() })
+        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { goToStream() })
+        column.addView(row, android.widget.LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(32); marginEnd = dp(32) })
+        return column
+    }
+
+    /**
+     * Sized for the panel it is actually drawn on. The car display runs at about 156 dpi, so a
+     * density-independent pixel here is very nearly a real one: the dp(56) icons that looked
+     * right on paper came out 56 px across on a 1024 px screen, which is why these read as
+     * specks in the car. Everything on this screen is now sized for a glance from the driver's
+     * seat at a screen an arm's length away.
+     */
+    private fun welcomeKey(label: Int, icon: Int, onTap: () -> Unit) = TextView(context).apply {
+        setText(label)
+        textSize = 40f
+        setTextColor(Color.WHITE)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setPadding(dp(24), dp(36), dp(24), dp(36))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(IDLE)
+            cornerRadius = dp(24).toFloat()
+        }
+        context.getDrawable(icon)?.let {
+            it.setBounds(0, 0, dp(112), dp(112))
+            setCompoundDrawables(it, null, null, null)
+            compoundDrawablePadding = dp(20)
+        }
+        isClickable = true
+        // Equal halves of the row rather than each shrunk to its own text.
+        layoutParams = android.widget.LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+        ).apply { marginStart = dp(12); marginEnd = dp(12) }
+        setOnClickListener { onTap() }
+    }
+
+    /** The welcome screen has done its job once either option is picked. */
+    private fun welcomeDone() {
+        chosen = true
+        welcome?.visibility = View.GONE
+    }
+
+    /** Stays on Android Auto; only takes the chooser down. */
+    private fun stayOnAa() = welcomeDone()
+
+    /** Straight into the streaming page, with Android Auto left running underneath it. */
+    private fun goToStream() {
+        welcomeDone()
+        showWeb()
     }
 
     /** Puts the streaming page over Android Auto, whose session keeps running underneath. */

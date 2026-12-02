@@ -124,6 +124,7 @@
     <string name="drive_restarts">%1$d AA restarts</string>
     <string name="car_tab_navigation">Navigation</string>
     <string name="car_tab_stream">Stream</string>
+    <string name="car_welcome">Start with</string>
     <string name="wake_title">Background</string>
     <string name="wake_action">Allow AA Bridge to wake in the car</string>
     <string name="wake_why">Android is allowed to freeze the app while you are parked. Until this is granted, connecting needs the app opened by hand.</string>

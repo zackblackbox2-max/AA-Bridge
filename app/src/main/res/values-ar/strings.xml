@@ -117,6 +117,7 @@
     <string name="drive_restarts">%1$d إعادة تشغيل لـ AA</string>
     <string name="car_tab_navigation">الملاحة</string>
     <string name="car_tab_stream">البث</string>
+    <string name="car_welcome">ابدأ بـ</string>
     <string name="wake_title">الخلفية</string>
     <string name="wake_action">السماح لـ AA Bridge بالعمل في السيارة</string>
     <string name="wake_why">يسمح أندرويد بتجميد التطبيق أثناء التوقف. بدون هذا الإذن، يلزم فتح التطبيق يدويًا للاتصال.</string>
