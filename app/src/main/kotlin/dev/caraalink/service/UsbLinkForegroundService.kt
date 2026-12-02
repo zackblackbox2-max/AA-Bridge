@@ -94,6 +94,8 @@ class UsbLinkForegroundService : Service() {
     private var quickRetries = 0
     /** Hello rounds sent to a car that is on Wi-Fi but not answering yet. */
     private var helloRounds = 0
+    /** True once the car has connected back and named itself, so there is nothing left to find. */
+    private var carAttached = false
     private var wirelessStartedAt = 0L
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
@@ -103,6 +105,9 @@ class UsbLinkForegroundService : Service() {
         // A reconnect that streams again refills the budget; a dead link never streams, so it still gives up.
         if (it.phase == ConnectionPhase.STREAMING && it.link == CarLink.WIRELESS && it.wireless != WirelessPhase.IDLE) {
             handler.post { onWirelessStreaming() }
+        }
+        if (it.phase == ConnectionPhase.ATTACHED && it.link == CarLink.WIRELESS && it.wireless != WirelessPhase.IDLE) {
+            handler.post { onCarAttached() }
         }
         if (it.phase == ConnectionPhase.STREAMING) {
             handler.post { transportReconnectAttempts = 0 }
@@ -378,6 +383,7 @@ class UsbLinkForegroundService : Service() {
         if (wirelessStartedAt == 0L) {
             wirelessStartedAt = android.os.SystemClock.elapsedRealtime()
             helloRounds = 0
+            carAttached = false
         }
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         requestCarWifi(target)
@@ -505,6 +511,20 @@ class UsbLinkForegroundService : Service() {
         wirelessLink?.scan()
     }
 
+    /**
+     * The car connected back and named itself, so the searching is over. What is left is waiting
+     * for the head unit to ask for video, and that runs on the driver's clock: a page to open,
+     * sometimes a prompt to accept. The 30 s connect watchdog was outliving the handshake and
+     * killing finished sessions -- twice in one afternoon it tore down a connected car half a
+     * minute after it had identified itself, then logged the failure as the car's.
+     */
+    private fun onCarAttached() {
+        if (carAttached) return
+        carAttached = true
+        wirelessLog.log("car attached -- waiting up to ${ATTACHED_WAIT_MS / 60_000}min for it to ask for video")
+        armWirelessTimeout(ATTACHED_WAIT_MS) { endWireless(WirelessPhase.FAILED) }
+    }
+
     private fun onWirelessStreaming() {
         val target = wirelessTarget ?: return
         cancelWirelessTimeout()
@@ -512,6 +532,7 @@ class UsbLinkForegroundService : Service() {
         wirelessStreamed = true
         quickRetries = 0
         helloRounds = 0
+        carAttached = false
         wirelessStartedAt = 0L
         AppSettings.setWirelessCar(this, target)
         // The session proves this is the car; its Bluetooth is what wakes us next time.
@@ -611,7 +632,7 @@ class UsbLinkForegroundService : Service() {
     private fun endWireless(phase: WirelessPhase) {
         stopWifiWatch()
         val tried = if (wirelessStartedAt == 0L) "" else " after ${(android.os.SystemClock.elapsedRealtime() - wirelessStartedAt) / 1000}s"
-        wirelessLog.log("wireless ended: $phase$tried (auto=$autoSearch, quickRetries=$quickRetries, helloRounds=$helloRounds)")
+        wirelessLog.log("wireless ended: $phase$tried (auto=$autoSearch, quickRetries=$quickRetries, helloRounds=$helloRounds, attached=$carAttached)")
         val shown = phaseToShow(phase, autoSearch, wirelessStreamed)
         ConnectionStateHolder.update { it.copy(wireless = shown) }
         stopping = true
@@ -821,6 +842,8 @@ class UsbLinkForegroundService : Service() {
         private const val HELLO_WAIT_MS = 3_000L
         /** A hello burst already takes ~35 s against a silent car, so this only spaces the rounds. */
         private const val HELLO_RETRY_DELAY_MS = 5_000L
+        /** A backstop for a car that attached and then never asked for video, not a deadline for the driver. */
+        private const val ATTACHED_WAIT_MS = 600_000L
 
         const val ACTION_START_SNIFFER = "dev.caraalink.service.action.START_SNIFFER"
         const val ACTION_START_ADB_PROBE = "dev.caraalink.service.action.START_ADB_PROBE"
