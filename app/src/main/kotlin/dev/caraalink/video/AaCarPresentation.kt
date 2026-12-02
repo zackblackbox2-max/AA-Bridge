@@ -194,8 +194,8 @@ class AaCarPresentation(
         root.addView(buildSwitcher(), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START,
         ).apply {
-            topMargin = dp(6)
-            marginStart = dp(6)
+            topMargin = dp(12)
+            marginStart = dp(12)
         })
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
@@ -232,9 +232,9 @@ class AaCarPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
         // U+21C4: the two reversed arrows that mean "swap".
-        swapKey = switchKey("\u21C4", 22f) { if (onWeb) showAa() else showWeb() }
+        swapKey = switchKey("\u21C4", 44f) { if (onWeb) showAa() else showWeb() }
         swapKey.setOnLongClickListener { onMenu(); true }
-        backKey = switchKey("\u2190", 22f) { if (!webBack()) showAa() }
+        backKey = switchKey("\u2190", 44f) { if (!webBack()) showAa() }
         backKey.visibility = View.GONE
         row.addView(swapKey)
         row.addView(backKey)
@@ -248,15 +248,16 @@ class AaCarPresentation(
         setTextColor(Color.WHITE)
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(16), dp(8), dp(16), dp(8))
+        // Sized for a glance and a thumb at arm's length, not for a phone held in the hand.
+        setPadding(dp(32), dp(16), dp(32), dp(16))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(IDLE)
-            cornerRadius = dp(8).toFloat()
+            cornerRadius = dp(16).toFloat()
         }
         isClickable = true
         layoutParams = android.widget.LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(6) }
+        ).apply { marginEnd = dp(12) }
         setOnClickListener { onTap() }
     }
 

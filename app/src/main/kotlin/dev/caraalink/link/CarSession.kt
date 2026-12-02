@@ -81,6 +81,7 @@ class CarSession(
     }
 
     private fun openYouTube() {
+        homePicked = true
         logger.log("car screen: opening the streaming page")
         applyStreamBitrate(true)
         display.showWeb("https://m.youtube.com")
@@ -217,6 +218,7 @@ class CarSession(
     @Volatile private var openingAa = false
 
     private fun openAndroidAuto() {
+        homePicked = true
         if (released) return
         // Back to Android Auto's own rate; the streaming rate is for full-motion video only.
         applyStreamBitrate(false)
@@ -487,11 +489,23 @@ class CarSession(
         // First point the car display exists; once per session, since every CONFIG_CAPTURE lands here.
         if (!autoLaunchedAa) {
             autoLaunchedAa = true
-            openAndroidAuto()
+            // The home screen rather than Android Auto, because picking between the two is the
+            // whole point of it and the start of mirroring is the moment to ask. It is also now
+            // the only chooser there is, so a car whose touches never arrived would be stranded
+            // on it -- hence the fall through into navigation when nothing is picked.
+            display.showStatus(CarScreen.CLOSED)
+            main.postDelayed({
+                if (!released && !homePicked) {
+                    logger.log("home screen: nothing picked in ${HOME_PICK_MS / 1000}s -- opening Android Auto")
+                    openAndroidAuto()
+                }
+            }, HOME_PICK_MS)
         }
     }
 
     @Volatile private var autoLaunchedAa = false
+    /** Set by either choice on the home screen, which cancels the fall-through into navigation. */
+    @Volatile private var homePicked = false
 
     override fun onStartVideo(): Boolean {
         encoder?.requestKeyFrame()
@@ -644,6 +658,8 @@ class CarSession(
         private const val NOT_RESPONDING_RETRY_MS = 5_000L
 
         private const val LOST_SERVER_MS = 30_000L
+        /** Long enough to read the two buttons and reach for one, short enough not to strand the car. */
+        private const val HOME_PICK_MS = 20_000L
 
         /** Automatic reopens (restarts, retries, polls) must not undo an unplug or a deliberate exit. */
         internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean =

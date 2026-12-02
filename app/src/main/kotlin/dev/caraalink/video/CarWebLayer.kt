@@ -30,6 +30,7 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
 
     private val main = Handler(Looper.getMainLooper())
     private val web: WebView
+    private val webHost: android.widget.FrameLayout
     private val keyboard: CarKeyboard
     private var loaded: String? = null
 
@@ -77,7 +78,11 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
             },
             "AABridge",
         )
-        addView(web, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Laid out small and drawn big; see fitWeb.
+        webHost = android.widget.FrameLayout(context).apply { clipChildren = true }
+        webHost.addView(web, android.widget.FrameLayout.LayoutParams(1, 1))
+        webHost.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fitWeb(r - l, b - t) }
+        addView(webHost, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Under the page, not over it, so the page reflows and the box being typed in stays in view.
         keyboard = CarKeyboard(
@@ -91,15 +96,43 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     }
 
     /**
-     * Re-measures after the page has been moved to another screen. A view
-     * carries the size it had in its old parent until something asks it to
-     * measure again, and the two screens here are different shapes -- one
-     * full-bleed, one under a bar -- so the page was laid out for the wrong
-     * height and drew off the bottom of the car's screen.
+     * The car's panel is 1024 px wide but only around 156 dpi, so the WebView was handing every
+     * page a viewport of more than a thousand CSS pixels: mobile sites laid themselves out as if
+     * for a tablet and drew text nobody could read from the driver's seat, and some served the
+     * desktop page outright. So the page is laid out at half the panel and drawn at twice the
+     * size. That gives it a phone-shaped viewport -- about 525 CSS px across, which is what these
+     * sites are designed for -- at a size that reads from arm's length. Touches go through the
+     * same transform on their way in, so taps still land where they look.
+     */
+    private fun fitWeb(hostWidth: Int, hostHeight: Int) {
+        if (hostWidth <= 0 || hostHeight <= 0) return
+        val w = (hostWidth / ZOOM).toInt()
+        val h = (hostHeight / ZOOM).toInt()
+        val lp = web.layoutParams ?: return
+        if (lp.width == w && lp.height == h) return
+        post {
+            lp.width = w
+            lp.height = h
+            web.pivotX = 0f
+            web.pivotY = 0f
+            web.scaleX = ZOOM
+            web.scaleY = ZOOM
+            web.layoutParams = lp
+        }
+    }
+
+    /**
+     * Re-measures after the page has been moved to another screen. A view carries the size it had
+     * in its old parent until something asks it to measure again, and the two screens here are
+     * different shapes -- one full-bleed, one under a bar -- so the page was laid out for the
+     * wrong height and drew off the bottom of the car's screen.
      */
     fun refit() {
         requestLayout()
-        post { web.invalidate() }
+        post {
+            fitWeb(webHost.width, webHost.height)
+            web.invalidate()
+        }
     }
 
     /** Opens [url] the first time; later calls leave the page where the driver left it. */
@@ -150,6 +183,9 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     private fun js(script: String) = web.evaluateJavascript(script, null)
 
     companion object {
+        /** Half-size layout, double-size draw: a phone-shaped viewport on a low-density panel. */
+        private const val ZOOM = 2f
+
         /**
          * Watches the page for a text box taking the cursor and says so, so the
          * keyboard appears by itself. `AABridge.editing` is the only thing the
