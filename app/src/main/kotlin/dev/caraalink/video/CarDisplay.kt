@@ -25,8 +25,8 @@ class CarDisplay(
     private val onYouTube: () -> Unit = {},
     /** Long-pressed the swap button: leave Android Auto altogether. */
     private val onMenu: () -> Unit = {},
-    /** Leave Android Auto and hand the screen to the streaming page. */
-    private val onStream: () -> Unit = {},
+    /** True while the streaming page is on the car screen, so Android Auto's video can be paused. */
+    private val onStreamMode: (Boolean) -> Unit = {},
 ) {
     enum class Mode { STATUS, AA, WEB }
 
@@ -80,13 +80,19 @@ class CarDisplay(
     }
 
     /**
-     * Puts the streaming page on the car screen, with the screen to itself.
-     * It used to be stacked over a running Android Auto session so neither had
-     * to stop; that kept switching instant but the page stuttered, because
-     * Android Auto went on decoding and feeding us video underneath it.
+     * Puts the streaming page on the car screen. Over a live Android Auto
+     * session it goes on top: nothing is dismissed, so switching back is
+     * instant. Android Auto's own video is paused while it is covered, which
+     * is what stopped the page stuttering.
      */
     fun showWeb(url: String) = main.post {
         webUrl = url
+        val aa = presentation as? AaCarPresentation
+        if (aa != null) {
+            aa.showWeb()
+            mode = Mode.WEB
+            return@post
+        }
         mode = Mode.WEB
         showCurrent()
     }
@@ -152,7 +158,9 @@ class CarDisplay(
             onSurface = { s -> aaOnSurface?.invoke(s) },
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
             onMenu = onMenu,
-            onStream = onStream,
+            onStreamMode = onStreamMode,
+            webUrl = webUrl ?: DEFAULT_WEB_URL,
+            webLayer = lendWebLayer(),
         )
     }
 
@@ -169,8 +177,11 @@ class CarDisplay(
     /** Draws the current screen again, so a still picture still gives the encoder a fresh frame. */
     /** Back inside the page; out of it when there is nowhere left to go. */
     fun webBack() = main.post {
-        val page = presentation as? CarWebPresentation
-        if (page == null || !page.goBack()) showStatus(CarScreen.CLOSED)
+        when (val p = presentation) {
+            is AaCarPresentation -> if (!p.webBack()) { p.showAa(); mode = Mode.AA }
+            is CarWebPresentation -> if (!p.goBack()) showStatus(CarScreen.CLOSED)
+            else -> showStatus(CarScreen.CLOSED)
+        }
     }
 
     /** The car has gone: whatever the streaming page was playing stops with it. */

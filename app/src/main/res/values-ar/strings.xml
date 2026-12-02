@@ -120,5 +120,4 @@
     <string name="wake_title">الخلفية</string>
     <string name="wake_action">السماح لـ AA Bridge بالعمل في السيارة</string>
     <string name="wake_why">يسمح أندرويد بتجميد التطبيق أثناء التوقف. بدون هذا الإذن، يلزم فتح التطبيق يدويًا للاتصال.</string>
-    <string name="car_welcome">ابدأ بـ</string>
 </resources>

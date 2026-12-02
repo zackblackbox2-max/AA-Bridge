@@ -41,7 +41,10 @@ class CarSession(
         // A method, not a lambda over `display`: the property is still being built here.
         onYouTube = { openYouTube() },
         onMenu = { closeAa() },
-        onStream = { closeAa(); openYouTube() },
+        onStreamMode = { streaming ->
+            applyStreamBitrate(streaming)
+            pauseAaVideo(streaming)
+        },
     )
 
     /** Puts the streaming page on the car screen. Its Home button returns to the status screen. */
@@ -53,6 +56,28 @@ class CarSession(
         val kbps = if (streaming) dev.caraalink.settings.AppSettings.streamBitrateKbps(context) else lastBitRate / 1000
         if (kbps <= 0) return
         encoder?.setBitRate(kbps * 1000)
+    }
+
+    @Volatile
+    private var aaVideoPaused = false
+
+    /**
+     * Stops decoding Android Auto's video while the streaming page is on top, without touching its
+     * session: the socket, the protocol and its audio all carry on, so switching back costs
+     * nothing. Decoding and compositing a picture nobody can see is what made the page stutter
+     * when the two were stacked.
+     *
+     * Re-attaching replays the cached SPS/PPS and the last keyframe, so the map is there the
+     * instant it is uncovered rather than waiting for the stream's next keyframe.
+     */
+    private fun pauseAaVideo(pause: Boolean) {
+        if (aaVideoPaused == pause) return
+        aaVideoPaused = pause
+        logger.log("Android Auto video ${if (pause) "paused" else "resumed"} (session kept)")
+        if (!pause) {
+            dev.caraalink.aa.AaSessionProbe.active
+                ?.attachVideoSink { ts, nal -> if (!aaVideoPaused) aaDecoder?.feed(ts, nal) }
+        }
     }
 
     private fun openYouTube() {
@@ -402,7 +427,7 @@ class CarSession(
                     val dec = dev.caraalink.aa.AaVideoDecoder(config.resolution.width, config.resolution.height)
                     dec.start(surface)
                     aaDecoder = dec
-                    myProbe?.attachVideoSink { ts, nal -> aaDecoder?.feed(ts, nal) }
+                    myProbe?.attachVideoSink { ts, nal -> if (!aaVideoPaused) aaDecoder?.feed(ts, nal) }
                 } else {
                     // End the session for real when leaving AA, not on a restart's teardown.
                     if (display.mode != dev.caraalink.video.CarDisplay.Mode.AA &&

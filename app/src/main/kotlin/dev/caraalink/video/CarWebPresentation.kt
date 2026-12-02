@@ -56,6 +56,7 @@ class CarWebPresentation(
         root.addView(layer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         layer.open(url)
+        layer.refit()
     }
 
     /** One step back in the page's own history. */

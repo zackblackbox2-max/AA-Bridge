@@ -90,6 +90,18 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
         addView(keyboard, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    /**
+     * Re-measures after the page has been moved to another screen. A view
+     * carries the size it had in its old parent until something asks it to
+     * measure again, and the two screens here are different shapes -- one
+     * full-bleed, one under a bar -- so the page was laid out for the wrong
+     * height and drew off the bottom of the car's screen.
+     */
+    fun refit() {
+        requestLayout()
+        post { web.invalidate() }
+    }
+
     /** Opens [url] the first time; later calls leave the page where the driver left it. */
     fun open(url: String) {
         if (loaded == url) return
