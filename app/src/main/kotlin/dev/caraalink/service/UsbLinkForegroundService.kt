@@ -92,6 +92,8 @@ class UsbLinkForegroundService : Service() {
     private var wifiWatch: BroadcastReceiver? = null
     /** Quick retries used in the current hold chain, so a P2P fault can't spin forever. */
     private var quickRetries = 0
+    /** Hello rounds sent to a car that is on Wi-Fi but not answering yet. */
+    private var helloRounds = 0
     private var wirelessStartedAt = 0L
     private var wirelessTimeout: Runnable? = null
     private var reconnectUntil = 0L
@@ -373,7 +375,10 @@ class UsbLinkForegroundService : Service() {
                 phase = ConnectionPhase.DISCONNECTED, target = target)
         }
         startWirelessSession()
-        if (wirelessStartedAt == 0L) wirelessStartedAt = android.os.SystemClock.elapsedRealtime()
+        if (wirelessStartedAt == 0L) {
+            wirelessStartedAt = android.os.SystemClock.elapsedRealtime()
+            helloRounds = 0
+        }
         wirelessLink = WirelessLink(this, wirelessLog, wirelessListener).also { it.scan() }
         requestCarWifi(target)
         autoSearch = auto
@@ -458,8 +463,32 @@ class UsbLinkForegroundService : Service() {
                 }
                 wirelessLog.log("hello as $label: no connect-back (reply=$answered)")
             }
-            handler.post { if (carHost?.first == host) onAttemptFailed() }
+            handler.post { if (carHost?.first == host) onHelloUnanswered(host, local) }
         }, "car-hello").start()
+    }
+
+    /**
+     * The hotspot comes up with the car; the head unit's phone-link service does not. For the
+     * first half-minute or so after the car is switched on its 10930 does not answer at all --
+     * the connect does not even get refused, it just goes nowhere -- and the app used to say
+     * hello twice, take 35 s doing it, and give up while the car was still booting. That is
+     * exactly the case the driver hits: Bluetooth pairs within seconds of the ignition, so the
+     * search starts earlier than the car can possibly answer. Now it keeps asking for the whole
+     * search window, which is what the window was for.
+     */
+    private fun onHelloUnanswered(host: String, local: InetAddress?) {
+        val window = if (autoSearch) AUTO_SEARCH_TIMEOUT_MS else SEARCH_TIMEOUT_MS
+        val waited = if (wirelessStartedAt == 0L) 0L else android.os.SystemClock.elapsedRealtime() - wirelessStartedAt
+        if (stopping || wirelessTarget == null || waited >= window) {
+            onAttemptFailed()
+            return
+        }
+        helloRounds++
+        wirelessLog.log("car on Wi-Fi but not answering yet -- hello again (round $helloRounds, ${waited / 1000}s of ${window / 1000}s)")
+        // The watchdog becomes the search window itself: the 30 s connect timeout was about to
+        // cut the second hello off mid-flight anyway.
+        armWirelessTimeout(window - waited) { onAttemptFailed() }
+        handler.postDelayed({ if (!stopping && carHost?.first == host) sendHello(host, local) }, HELLO_RETRY_DELAY_MS)
     }
 
     /** Gives up, or inside the reconnect window drops the attempt and scans again. */
@@ -482,6 +511,7 @@ class UsbLinkForegroundService : Service() {
         reconnectUntil = 0L
         wirelessStreamed = true
         quickRetries = 0
+        helloRounds = 0
         wirelessStartedAt = 0L
         AppSettings.setWirelessCar(this, target)
         // The session proves this is the car; its Bluetooth is what wakes us next time.
@@ -581,7 +611,7 @@ class UsbLinkForegroundService : Service() {
     private fun endWireless(phase: WirelessPhase) {
         stopWifiWatch()
         val tried = if (wirelessStartedAt == 0L) "" else " after ${(android.os.SystemClock.elapsedRealtime() - wirelessStartedAt) / 1000}s"
-        wirelessLog.log("wireless ended: $phase$tried (auto=$autoSearch, quickRetries=$quickRetries)")
+        wirelessLog.log("wireless ended: $phase$tried (auto=$autoSearch, quickRetries=$quickRetries, helloRounds=$helloRounds)")
         val shown = phaseToShow(phase, autoSearch, wirelessStreamed)
         ConnectionStateHolder.update { it.copy(wireless = shown) }
         stopping = true
@@ -789,6 +819,8 @@ class UsbLinkForegroundService : Service() {
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val RECONNECT_WINDOW_MS = 120_000L
         private const val HELLO_WAIT_MS = 3_000L
+        /** A hello burst already takes ~35 s against a silent car, so this only spaces the rounds. */
+        private const val HELLO_RETRY_DELAY_MS = 5_000L
 
         const val ACTION_START_SNIFFER = "dev.caraalink.service.action.START_SNIFFER"
         const val ACTION_START_ADB_PROBE = "dev.caraalink.service.action.START_ADB_PROBE"
