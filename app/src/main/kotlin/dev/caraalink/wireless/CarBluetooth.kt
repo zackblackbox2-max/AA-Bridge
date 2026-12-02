@@ -74,6 +74,16 @@ object CarBluetooth {
         }
     }
 
+    /**
+     * Tells a running service to give up a search that has not reached the car. Started only if
+     * the service is already up: nothing is woken to be told to stop.
+     */
+    fun stopSearch(context: Context) {
+        val stop = Intent(context, UsbLinkForegroundService::class.java)
+            .setAction(UsbLinkForegroundService.ACTION_STOP_WIRELESS_SEARCH)
+        runCatching { context.startService(stop) }
+    }
+
     /** One tap opens the app, which connects by itself, for when Android refuses the background start. */
     fun notifyTapToConnect(context: Context, carName: String) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -138,12 +148,19 @@ object CarBluetooth {
     }
 }
 
-/** Starts the wireless search when the phone connects to the Bluetooth device chosen in Settings. */
+/**
+ * Starts the wireless search when the phone connects to the Bluetooth device chosen in Settings,
+ * and gives it up again when that device disconnects.
+ */
 class CarBluetoothReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        // A protected broadcast: only the system can send it, so it can't be faked by another app.
-        if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
+        // Protected broadcasts: only the system can send these, so they can't be faked by another app.
+        val connected = when (intent.action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED -> true
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> false
+            else -> return
+        }
         @Suppress("DEPRECATION")
         val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
         // Settings' own choice first, then the companion association's device. Associating a car
@@ -152,6 +169,11 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         val car = AppSettings.carBluetooth(context)
             ?: (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) CarCompanion.associated(context) else null)
             ?: return
+        if (!connected) {
+            // Only our own car: every other device disconnects all day and is none of our business.
+            if (car.address.equals(device?.address, ignoreCase = true)) CarBluetooth.stopSearch(context)
+            return
+        }
         val wirelessCar = AppSettings.wirelessCar(context)
         val canScan = context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
         val snapshot = ConnectionStateHolder.snapshot

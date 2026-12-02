@@ -22,7 +22,11 @@ class CarCompanionService : CompanionDeviceService() {
     }
 
     override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
-        // Nothing: the link's own watchdog ends the session, and the car often drops out of range
-        // briefly while parked.
+        // A search that has not reached the car yet is called off: the car is out of range, so
+        // there is nothing for a Wi-Fi Direct scan every eight seconds to find. A session that is
+        // already streaming is left alone -- the link's own reconnect window covers a car that
+        // drops out briefly, which happens often enough while parked.
+        DiagnosticLogger(this, "wireless").log("companion: device disappeared")
+        CarBluetooth.stopSearch(this)
     }
 }

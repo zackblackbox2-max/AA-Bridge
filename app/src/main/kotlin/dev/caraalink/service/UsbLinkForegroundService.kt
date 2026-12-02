@@ -164,6 +164,17 @@ class UsbLinkForegroundService : Service() {
                 // A service this intent created has no link to refresh; one between reconnects still does.
                 if (!foregroundStarted) stopSelf() else runCatching { startForegroundWithMic() }
             }
+            ACTION_STOP_WIRELESS_SEARCH -> {
+                // The car's Bluetooth has gone, so the car has gone. A search that has not reached
+                // it yet is now searching for something that is not there, and a Wi-Fi Direct scan
+                // every eight seconds for the rest of a ten minute window is real battery for no
+                // possible result. A session that is already streaming is left alone: its own
+                // reconnect window handles a link that drops mid-drive.
+                if (wirelessTarget != null && !wirelessStreamed) {
+                    wirelessLog.log("car Bluetooth disconnected -- giving up the search")
+                    endWireless(WirelessPhase.IDLE)
+                }
+            }
             ACTION_STOP -> {
                 Log.i(TAG, "onStartCommand: ACTION_STOP")
                 stopping = true
@@ -862,6 +873,7 @@ class UsbLinkForegroundService : Service() {
             if (now < reconnectUntil) null else WirelessPhase.FAILED
 
         const val ACTION_START_WIRELESS = "dev.caraalink.service.action.START_WIRELESS"
+        const val ACTION_STOP_WIRELESS_SEARCH = "dev.caraalink.service.action.STOP_WIRELESS_SEARCH"
         const val ACTION_REFRESH_FOREGROUND = "dev.caraalink.service.action.REFRESH_FOREGROUND"
         const val EXTRA_AUTO = "auto"
         const val EXTRA_CAR_ADDRESS = "car_address"
