@@ -31,8 +31,8 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val web: WebView
     private val webHost: android.widget.FrameLayout
-    /** Read once: changing it in Settings takes effect on the next drive, not mid-page. */
-    private val zoom = dev.caraalink.settings.AppSettings.webZoomPercent(context) / 100f
+    /** Read once: changing it in Settings takes effect on the next connection, not mid-page. */
+    private val pageWidthCss = dev.caraalink.settings.AppSettings.webPageWidthCss(context)
     private val keyboard: CarKeyboard
     private var loaded: String? = null
 
@@ -98,16 +98,22 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     }
 
     /**
-     * The car's panel is 1024 px wide but only around 156 dpi, so the WebView was handing every
-     * page a viewport of more than a thousand CSS pixels: mobile sites laid themselves out as if
-     * for a tablet and drew text nobody could read from the driver's seat, and some served the
-     * desktop page outright. So the page is laid out at half the panel and drawn at twice the
-     * size. That gives it a phone-shaped viewport -- about 525 CSS px across, which is what these
-     * sites are designed for -- at a size that reads from arm's length. Touches go through the
-     * same transform on their way in, so taps still land where they look.
+     * Gives the page the viewport it is asked for, then scales it to fill the panel.
+     *
+     * The viewport a WebView reports is its layout width divided by its context's density, and
+     * every attempt to fix this by hand went the wrong way because that density was the phone's,
+     * not the car's -- so laying the page out smaller, which should have widened the viewport,
+     * narrowed it instead and drew everything larger. Working back from the width wanted removes
+     * the guess: whatever the density turns out to be, the page gets the viewport asked for and
+     * the scale follows from it. Touches go through the same transform on the way in, so taps
+     * still land where they look.
      */
     private fun fitWeb(hostWidth: Int, hostHeight: Int) {
         if (hostWidth <= 0 || hostHeight <= 0) return
+        val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        // The layout width that yields exactly pageWidthCss CSS pixels.
+        val wantPx = (pageWidthCss * density).coerceAtLeast(1f)
+        val zoom = (hostWidth / wantPx).coerceIn(0.25f, 6f)
         val w = (hostWidth / zoom).toInt()
         val h = (hostHeight / zoom).toInt()
         val lp = web.layoutParams ?: return

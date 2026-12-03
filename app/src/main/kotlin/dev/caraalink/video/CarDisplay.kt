@@ -52,7 +52,12 @@ class CarDisplay(
     private var webLayer: CarWebLayer? = null
 
     private fun lendWebLayer(): CarWebLayer {
-        val layer = webLayer ?: CarWebLayer(context).also { webLayer = it }
+        // Built against the car's own display, not the phone's. A view takes its density from the
+        // context it was made with, and the page's viewport is worked out from that density, so a
+        // page built with the phone's context lays itself out for the phone's screen and is then
+        // drawn on the car's.
+        val forCar = carDisplay?.display?.let { context.createDisplayContext(it) } ?: context
+        val layer = webLayer ?: CarWebLayer(forCar).also { webLayer = it }
         // A view belongs to one parent; the screen that had it last is being dismissed.
         (layer.parent as? android.view.ViewGroup)?.removeView(layer)
         return layer

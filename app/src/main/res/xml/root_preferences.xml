@@ -42,11 +42,11 @@
             android:inputType="number"
             android:defaultValue="9000" />
         <EditTextPreference
-            android:key="web_zoom_percent"
-            android:title="Page size (%)"
-            android:summary="How large the streaming page is drawn on the car screen. 100 is the car panel's own size, which most sites read as a tablet and lay out small. Higher draws it bigger and gives the page a narrower, phone-shaped layout."
+            android:key="web_page_width_css"
+            android:title="Page width"
+            android:summary="The width in CSS pixels the streaming page is laid out for, before being scaled to fill the car screen. 400 gives a phone layout with large text, 520 a large phone, 800 a small tablet, 1024 the desktop page. Smaller means bigger on screen."
             android:inputType="number"
-            android:defaultValue="125" />
+            android:defaultValue="520" />
         <SwitchPreferenceCompat
             android:key="video_dpi_auto"
             android:title="Auto-detect DPI"

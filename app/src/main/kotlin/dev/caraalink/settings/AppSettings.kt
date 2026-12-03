@@ -113,14 +113,15 @@ object AppSettings {
         prefs(context).getString("video_bitrate_stream_kbps", "9000")?.toIntOrNull() ?: 9000
 
     /**
-     * How much larger the streaming page is drawn than it is laid out. The car panel is 1024 px
-     * wide at only about 156 dpi, so at 100 the page gets a viewport over a thousand CSS pixels
-     * across and mobile sites lay themselves out as if for a tablet. Above 100 the page is laid
-     * out narrower and scaled up to fill the panel: 150 gives it roughly a 700 px viewport, 200
-     * roughly 525. Only the car can settle which reads best, so it is tunable.
+     * The width in CSS pixels the streaming page is given, whatever the panel's own size and
+     * density. This is the number a site actually lays itself out against: around 400 and it
+     * gets a phone layout, 520 a large phone, 800 a small tablet, 1024 and up the desktop page.
+     * The page is then scaled to fill the panel, so a smaller number here draws everything
+     * larger. Set this rather than a zoom factor because it is the only one of the two that
+     * means the same thing on every screen.
      */
-    fun webZoomPercent(context: Context): Int =
-        (prefs(context).getString("web_zoom_percent", "125")?.toIntOrNull() ?: 125).coerceIn(75, 250)
+    fun webPageWidthCss(context: Context): Int =
+        (prefs(context).getString("web_page_width_css", "520")?.toIntOrNull() ?: 520).coerceIn(320, 1400)
 
     /**
      * Auto-detect replicates the exact formula CarDisplay.attach() already
