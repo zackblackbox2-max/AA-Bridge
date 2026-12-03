@@ -31,6 +31,8 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val web: WebView
     private val webHost: android.widget.FrameLayout
+    /** Read once: changing it in Settings takes effect on the next drive, not mid-page. */
+    private val zoom = dev.caraalink.settings.AppSettings.webZoomPercent(context) / 100f
     private val keyboard: CarKeyboard
     private var loaded: String? = null
 
@@ -106,8 +108,8 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
      */
     private fun fitWeb(hostWidth: Int, hostHeight: Int) {
         if (hostWidth <= 0 || hostHeight <= 0) return
-        val w = (hostWidth / ZOOM).toInt()
-        val h = (hostHeight / ZOOM).toInt()
+        val w = (hostWidth / zoom).toInt()
+        val h = (hostHeight / zoom).toInt()
         val lp = web.layoutParams ?: return
         if (lp.width == w && lp.height == h) return
         post {
@@ -115,8 +117,8 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
             lp.height = h
             web.pivotX = 0f
             web.pivotY = 0f
-            web.scaleX = ZOOM
-            web.scaleY = ZOOM
+            web.scaleX = zoom
+            web.scaleY = zoom
             web.layoutParams = lp
         }
     }
@@ -183,8 +185,6 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     private fun js(script: String) = web.evaluateJavascript(script, null)
 
     companion object {
-        /** Half-size layout, double-size draw: a phone-shaped viewport on a low-density panel. */
-        private const val ZOOM = 2f
 
         /**
          * Watches the page for a text box taking the cursor and says so, so the
