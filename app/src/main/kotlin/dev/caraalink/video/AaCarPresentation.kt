@@ -61,6 +61,14 @@ class AaCarPresentation(
     private lateinit var aaArea: FrameLayout
     private var welcome: View? = null
     private var chosen = false
+    private var navBanner: View? = null
+    private var navTitle: TextView? = null
+    private var navDetail: TextView? = null
+    private var navIcon: android.widget.ImageView? = null
+    private val onNavHint: (dev.caraalink.nav.CarNavHints.Hint?) -> Unit = { hint ->
+        // Arrives on whichever thread the listener service happens to be on.
+        navBanner?.post { showNavHint(hint) }
+    }
 
     /** True while the streaming page covers Android Auto, which keeps its session underneath. */
     val onWeb: Boolean get() = webLayer.visibility == View.VISIBLE
@@ -189,6 +197,16 @@ class AaCarPresentation(
         webLayer.visibility = View.GONE
         root.addView(webLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
+        // Above the page but out of the switch keys' corner: the next turn is worth seeing even
+        // when the map it came from is the thing being covered up.
+        root.addView(
+            buildNavBanner(),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ).apply { topMargin = dp(12); marginEnd = dp(12) },
+        )
+
         // Always on screen, and added last so it stays above the streaming page too.
         root.addView(buildSwitcher(), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START,
@@ -198,6 +216,71 @@ class AaCarPresentation(
         })
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
+    }
+
+    /**
+     * The next turn, shown only while the page covers the map it came from. Android Auto's own
+     * screen already draws this better than we can, so over Android Auto it stays hidden.
+     */
+    private fun buildNavBanner(): View {
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(20), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE60F141A.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+            visibility = View.GONE
+        }
+        navIcon = android.widget.ImageView(context).apply { setColorFilter(Color.WHITE) }
+        row.addView(navIcon, android.widget.LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(14) })
+        val column = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        navTitle = TextView(context).apply {
+            textSize = 26f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        navDetail = TextView(context).apply {
+            textSize = 20f
+            setTextColor(0xFF9FB2BD.toInt())
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        column.addView(navTitle)
+        column.addView(navDetail)
+        // Wide enough for a street name, short enough to leave the page usable.
+        row.addView(column, android.widget.LinearLayout.LayoutParams(dp(420), ViewGroup.LayoutParams.WRAP_CONTENT))
+        navBanner = row
+        return row
+    }
+
+    private fun showNavHint(hint: dev.caraalink.nav.CarNavHints.Hint?) {
+        val row = navBanner ?: return
+        if (hint == null || !onWeb) {
+            row.visibility = View.GONE
+            return
+        }
+        navTitle?.text = hint.title
+        navDetail?.text = hint.detail.orEmpty()
+        navDetail?.visibility = if (hint.detail.isNullOrEmpty()) View.GONE else View.VISIBLE
+        navIcon?.setImageDrawable(hint.icon)
+        navIcon?.visibility = if (hint.icon == null) View.GONE else View.VISIBLE
+        row.visibility = View.VISIBLE
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (dev.caraalink.nav.CarNavHints.enabled(context)) dev.caraalink.nav.CarNavHints.watch(onNavHint)
+    }
+
+    override fun onStop() {
+        dev.caraalink.nav.CarNavHints.unwatch(onNavHint)
+        super.onStop()
     }
 
     /** The screen shown while the session comes up: pick where to start. */
@@ -283,6 +366,7 @@ class AaCarPresentation(
         // somewhere to decode to the moment it is wanted again.
         aaArea.visibility = View.INVISIBLE
         backKey.visibility = View.VISIBLE
+        showNavHint(dev.caraalink.nav.CarNavHints.current)
         onStreamMode(true)
     }
 
@@ -292,6 +376,7 @@ class AaCarPresentation(
         webLayer.onHidden()
         aaArea.visibility = View.VISIBLE
         backKey.visibility = View.GONE
+        navBanner?.visibility = View.GONE
         onStreamMode(false)
     }
 

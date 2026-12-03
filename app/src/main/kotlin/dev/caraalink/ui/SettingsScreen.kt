@@ -83,6 +83,7 @@ fun SettingsScreen(onBack: () -> Unit, onHelp: () -> Unit, onAbout: () -> Unit) 
     SubScreen(stringResource(R.string.settings), onBack) {
         WirelessCarRow()
         BackgroundWakeRow()
+        NavAccessRow()
         LastDriveRow()
         DashGroup {
             SettingsRow(painterResource(R.drawable.ic_help), stringResource(R.string.help), onHelp)
@@ -260,6 +261,32 @@ private fun BackgroundWakeRow() {
                 runCatching { ask.launch(intent) }.onFailure {
                     runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 }
+            },
+        )
+    }
+}
+
+/**
+ * Asks for notification access, which is what lets the next turn show over the streaming page.
+ * Hidden once it is granted, and hidden when the banner itself has been switched off, so it is
+ * never a row about something nobody wanted.
+ */
+@Composable
+private fun NavAccessRow() {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(dev.caraalink.nav.CarNavHints.hasAccess(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        granted = dev.caraalink.nav.CarNavHints.hasAccess(context)
+    }
+    if (granted || !AppSettings.navBanner(context)) return
+    DashGroup {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            overlineContent = { Text(stringResource(R.string.nav_banner_title)) },
+            headlineContent = { Text(stringResource(R.string.nav_access_action), style = MaterialTheme.typography.bodyLarge, color = Dash.Amber) },
+            supportingContent = { Text(stringResource(R.string.nav_access_why), color = Dash.Muted) },
+            modifier = Modifier.clickable {
+                runCatching { ask.launch(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             },
         )
     }

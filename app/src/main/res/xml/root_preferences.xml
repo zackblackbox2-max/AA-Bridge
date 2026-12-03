@@ -41,6 +41,11 @@
             android:summary="Used only while the streaming page is on the car screen. Raise it if video pixelates, lower it if it lags or stutters. The car asks for about 4000."
             android:inputType="number"
             android:defaultValue="9000" />
+        <SwitchPreferenceCompat
+            android:key="nav_banner"
+            android:title="Show the next turn while streaming"
+            android:summary="Draws the navigation app's own next-turn line over the streaming page. Needs notification access, which Settings asks for once."
+            android:defaultValue="true" />
         <EditTextPreference
             android:key="web_page_width_css"
             android:title="Page width"

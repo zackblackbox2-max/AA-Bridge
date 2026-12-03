@@ -112,6 +112,9 @@ object AppSettings {
     fun streamBitrateKbps(context: Context): Int =
         prefs(context).getString("video_bitrate_stream_kbps", "9000")?.toIntOrNull() ?: 9000
 
+    /** Whether the next turn is shown over the streaming page. Needs notification access too. */
+    fun navBanner(context: Context): Boolean = prefs(context).getBoolean("nav_banner", true)
+
     /**
      * The width in CSS pixels the streaming page is given, whatever the panel's own size and
      * density. This is the number a site actually lays itself out against: around 400 and it

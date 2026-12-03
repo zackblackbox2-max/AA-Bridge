@@ -118,6 +118,9 @@
     <string name="car_tab_navigation">الملاحة</string>
     <string name="car_tab_stream">البث</string>
     <string name="car_welcome">ابدأ بـ</string>
+    <string name="nav_banner_title">المنعطف التالي على شاشة السيارة</string>
+    <string name="nav_access_action">السماح بالوصول إلى الإشعارات</string>
+    <string name="nav_access_why">يتيح عرض المنعطف التالي فوق صفحة البث. تُقرأ إرشادات تطبيق الملاحة فقط.</string>
     <string name="wake_title">الخلفية</string>
     <string name="wake_action">السماح لـ AA Bridge بالعمل في السيارة</string>
     <string name="wake_why">يسمح أندرويد بتجميد التطبيق أثناء التوقف. بدون هذا الإذن، يلزم فتح التطبيق يدويًا للاتصال.</string>

@@ -125,6 +125,9 @@
     <string name="car_tab_navigation">Navigation</string>
     <string name="car_tab_stream">Stream</string>
     <string name="car_welcome">Start with</string>
+    <string name="nav_banner_title">Next turn on the car screen</string>
+    <string name="nav_access_action">Allow notification access</string>
+    <string name="nav_access_why">Lets the next turn show over the streaming page. Only the navigation app\'s directions are read.</string>
     <string name="wake_title">Background</string>
     <string name="wake_action">Allow AA Bridge to wake in the car</string>
     <string name="wake_why">Android is allowed to freeze the app while you are parked. Until this is granted, connecting needs the app opened by hand.</string>
