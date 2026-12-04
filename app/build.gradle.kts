@@ -27,8 +27,8 @@ android {
         // ambiguous: the version shows at the foot of Home and Settings, next to
         // the commit it was built from. Fork versions start at 1.3.0; upstream's
         // own releases stay on the 1.2.x line.
-        versionCode = 28
-        versionName = "1.10.0"
+        versionCode = 29
+        versionName = "1.10.1"
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
     }
 

@@ -35,6 +35,13 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     private val pageWidthCss = dev.caraalink.settings.AppSettings.webPageWidthCss(context)
     private val keyboard: CarKeyboard
     private var loaded: String? = null
+    private val logger = dev.caraalink.diagnostics.DiagnosticLogger(context, "web")
+    /**
+     * CSS pixels per layout pixel, as the WebView itself reports it rather than as the context
+     * claims. Zero until a page has been asked; see [measureViewport].
+     */
+    @Volatile private var deviceScale = 0f
+    private var lastHost = 0 to 0
 
     init {
         orientation = VERTICAL
@@ -68,6 +75,7 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
             override fun onPageFinished(view: WebView, url: String?) {
                 view.evaluateJavascript(FOCUS_SCRIPT, null)
                 CookieManager.getInstance().flush()
+                measureViewport()
             }
         }
         // The page can tell us one thing: that a text box has the cursor.
@@ -100,24 +108,26 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     /**
      * Gives the page the viewport it is asked for, then scales it to fill the panel.
      *
-     * The viewport a WebView reports is its layout width divided by its context's density, and
-     * every attempt to fix this by hand went the wrong way because that density was the phone's,
-     * not the car's -- so laying the page out smaller, which should have widened the viewport,
-     * narrowed it instead and drew everything larger. Working back from the width wanted removes
-     * the guess: whatever the density turns out to be, the page gets the viewport asked for and
-     * the scale follows from it. Touches go through the same transform on the way in, so taps
-     * still land where they look.
+     * The page's viewport is its layout width divided by a scale factor, and three builds in a
+     * row went the wrong way because each assumed a different value for that factor -- the
+     * phone's density, then the car display's. Neither is reliably what the WebView uses, so it
+     * is no longer assumed: the first guess only has to be close, and [measureViewport] then
+     * asks the page how wide it actually came out and corrects from the answer. Touches go
+     * through the same transform on the way in, so taps still land where they look.
      */
-    private fun fitWeb(hostWidth: Int, hostHeight: Int) {
+    private fun fitWeb(hostWidth: Int, hostHeight: Int, force: Boolean = false) {
         if (hostWidth <= 0 || hostHeight <= 0) return
-        val density = resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        lastHost = hostWidth to hostHeight
+        val scale = deviceScale.takeIf { it > 0f }
+            ?: resources.displayMetrics.density.takeIf { it > 0f }
+            ?: 1f
         // The layout width that yields exactly pageWidthCss CSS pixels.
-        val wantPx = (pageWidthCss * density).coerceAtLeast(1f)
+        val wantPx = (pageWidthCss * scale).coerceAtLeast(1f)
         val zoom = (hostWidth / wantPx).coerceIn(0.25f, 6f)
         val w = (hostWidth / zoom).toInt()
         val h = (hostHeight / zoom).toInt()
         val lp = web.layoutParams ?: return
-        if (lp.width == w && lp.height == h) return
+        if (!force && lp.width == w && lp.height == h) return
         post {
             lp.width = w
             lp.height = h
@@ -126,6 +136,37 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
             web.scaleX = zoom
             web.scaleY = zoom
             web.layoutParams = lp
+            logger.log("fit: host=${hostWidth}x$hostHeight scale=$scale zoom=$zoom layout=${w}x$h want=$pageWidthCss")
+        }
+    }
+
+    /**
+     * Asks the page how wide it actually came out, and corrects the layout if that is not the
+     * width that was asked for.
+     *
+     * This is the part that was missing. Every previous attempt computed the layout from a scale
+     * factor it had no way to check, so a wrong factor produced a wrong viewport and the only
+     * evidence was a photo of the car screen. The page knows the answer exactly: window.innerWidth
+     * is the viewport in CSS pixels, so the real factor is simply the layout width divided by it.
+     * One round trip per page, and only the first one usually changes anything.
+     */
+    private fun measureViewport() {
+        val laidOut = web.layoutParams?.width ?: return
+        if (laidOut <= 1) return
+        web.evaluateJavascript("(function(){return window.innerWidth||document.documentElement.clientWidth||0})()") { value ->
+            val css = value?.trim()?.removeSurrounding("\"")?.toFloatOrNull() ?: return@evaluateJavascript
+            if (css < 1f) return@evaluateJavascript
+            val measured = laidOut / css
+            val known = deviceScale
+            logger.log("viewport: layout=$laidOut css=$css -> scale=$measured (was ${if (known > 0f) known else resources.displayMetrics.density})")
+            // Within a few per cent is the rounding in a page's own layout, not a wrong factor.
+            if (known > 0f && kotlin.math.abs(measured - known) / known < 0.05f) return@evaluateJavascript
+            deviceScale = measured
+            val (hw, hh) = lastHost
+            fitWeb(hw, hh, force = true)
+            // Confirms the correction landed. The check above stops this going round again once
+            // the measured factor and the one in use agree.
+            main.postDelayed({ measureViewport() }, 600L)
         }
     }
 
@@ -138,7 +179,7 @@ class CarWebLayer(context: Context) : LinearLayout(context) {
     fun refit() {
         requestLayout()
         post {
-            fitWeb(webHost.width, webHost.height)
+            fitWeb(webHost.width, webHost.height, force = true)
             web.invalidate()
         }
     }
