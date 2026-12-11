@@ -42,6 +42,11 @@
             android:inputType="number"
             android:defaultValue="9000" />
         <SwitchPreferenceCompat
+            android:key="unrestricted_driving"
+            android:title="Tell Android Auto the car is unrestricted"
+            android:summary="Without this Android Auto assumes the car is moving and blocks its own settings and setup screens with &quot;Not available while driving&quot;. This head unit sends no speed, so the alternative is no status at all. Turning it on also stops Android Auto limiting its screens while actually driving."
+            android:defaultValue="true" />
+        <SwitchPreferenceCompat
             android:key="nav_banner"
             android:title="Show the next turn while streaming"
             android:summary="Draws the navigation app's own next-turn line over the streaming page. Needs notification access, which Settings asks for once."

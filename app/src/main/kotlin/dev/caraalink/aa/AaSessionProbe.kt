@@ -67,6 +67,9 @@ class AaSessionProbe(
         private const val TAG = "AaSessionProbe"
         private const val SHUTDOWN_ACK_TIMEOUT_MS = 1_000L
         private const val SENSOR_NIGHT_MODE = 10L
+        private const val SENSOR_DRIVING_STATUS = 13L
+        /** DrivingStatus::UNRESTRICTED. Anything else is a set of restrictions, not a lack of them. */
+        private const val DRIVING_STATUS_UNRESTRICTED = 0
 
         @Volatile
         var active: AaSessionProbe? = null
@@ -490,6 +493,32 @@ class AaSessionProbe(
             // hanging indefinitely on a wedged handshake.
             var lastPingSentAt = System.currentTimeMillis()
             var nightSensorStarted = false
+            /**
+             * Android Auto asks for the driving-status sensor, we say yes, and until now we never
+             * sent a reading. With nothing to go on it assumes the car is moving and locks its own
+             * setup screens behind "Not available while driving" -- its settings, and the "Go to
+             * phone" step on the notification-access screen, which is how the first run is meant to
+             * be completed. Sending UNRESTRICTED once is what openauto does
+             * (SensorService::sendDrivingStatusUnrestricted) and for the same reason: there is no
+             * speed feed to us from this head unit, so the only readings available are a guess, and
+             * guessing "moving" forever is the one that breaks setup. It does mean Android Auto
+             * stops limiting its own screens at speed, which is the trade openauto makes too.
+             */
+            fun sendDrivingStatusUnrestricted() {
+                if (!dev.caraalink.settings.AppSettings.unrestrictedDriving(context)) {
+                    logger.log("driving status: left unset (unrestricted turned off in Settings)")
+                    return
+                }
+                logger.log("TX SENSOR_EVENT driving_status=UNRESTRICTED")
+                val batch = AaProtobuf.Writer()
+                    .message(
+                        SENSOR_DRIVING_STATUS.toInt(),
+                        AaProtobuf.Writer().int(1, DRIVING_STATUS_UNRESTRICTED).build(),
+                    )
+                    .build()
+                runCatching { channel.sendChannelSpecific(AaServiceDiscovery.CHANNEL_SENSOR, AaFraming.MSG_SENSOR_EVENT, batch) }
+                    .onFailure { logger.log("driving status send failed: $it") }
+            }
             var nightSent: Boolean? = null
             fun sendNightIfChanged() {
                 val night = NightMode.current(context) ?: return
@@ -704,6 +733,9 @@ class AaSessionProbe(
                         if (sensorType == SENSOR_NIGHT_MODE) {
                             nightSensorStarted = true
                             sendNightIfChanged()
+                        } else if (sensorType == SENSOR_DRIVING_STATUS) {
+                            // Straight after the start response, as openauto does.
+                            sendDrivingStatusUnrestricted()
                         }
                     }
                     continue

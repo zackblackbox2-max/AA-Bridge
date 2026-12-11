@@ -112,6 +112,13 @@ object AppSettings {
     fun streamBitrateKbps(context: Context): Int =
         prefs(context).getString("video_bitrate_stream_kbps", "9000")?.toIntOrNull() ?: 9000
 
+    /**
+     * Whether Android Auto is told the car is unrestricted. Off, no driving status is sent at all
+     * and Android Auto assumes the car is moving, which is what blocks its settings and the
+     * "Go to phone" step of its own first-run screens.
+     */
+    fun unrestrictedDriving(context: Context): Boolean = prefs(context).getBoolean("unrestricted_driving", true)
+
     /** Whether the next turn is shown over the streaming page. Needs notification access too. */
     fun navBanner(context: Context): Boolean = prefs(context).getBoolean("nav_banner", true)
 
