@@ -183,6 +183,7 @@ fun DashTopBar(onOpenSettings: () -> Unit) {
     ) {
         Column {
             Text(stringResource(R.string.app_name).uppercase(), color = Dash.Teal, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text("MOUNIR ZAKARIA", color = Dash.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
             Byline()
         }
         IconButton(onClick = onOpenSettings) {

@@ -103,14 +103,6 @@ object AppSettings {
     fun videoBitrateKbps(context: Context): Int =
         prefs(context).getString("video_bitrate_kbps", "6000")?.toIntOrNull() ?: 6000
 
-    /**
-     * Used while the streaming page is on the car screen. Full-motion video
-     * needs several times what Android Auto's mostly-static UI does; too low
-     * and it pixelates on movement, too high and a weak car hotspot starts
-     * dropping frames instead. Tunable because only the car can settle it.
-     */
-    fun streamBitrateKbps(context: Context): Int =
-        prefs(context).getString("video_bitrate_stream_kbps", "9000")?.toIntOrNull() ?: 9000
 
     /**
      * Whether Android Auto is told the car is unrestricted. Off, no driving status is sent at all
@@ -118,20 +110,6 @@ object AppSettings {
      * "Go to phone" step of its own first-run screens.
      */
     fun unrestrictedDriving(context: Context): Boolean = prefs(context).getBoolean("unrestricted_driving", true)
-
-    /** Whether the next turn is shown over the streaming page. Needs notification access too. */
-    fun navBanner(context: Context): Boolean = prefs(context).getBoolean("nav_banner", true)
-
-    /**
-     * The width in CSS pixels the streaming page is given, whatever the panel's own size and
-     * density. This is the number a site actually lays itself out against: around 400 and it
-     * gets a phone layout, 520 a large phone, 800 a small tablet, 1024 and up the desktop page.
-     * The page is then scaled to fill the panel, so a smaller number here draws everything
-     * larger. Set this rather than a zoom factor because it is the only one of the two that
-     * means the same thing on every screen.
-     */
-    fun webPageWidthCss(context: Context): Int =
-        (prefs(context).getString("web_page_width_css", "520")?.toIntOrNull() ?: 520).coerceIn(320, 1400)
 
     /**
      * Auto-detect replicates the exact formula CarDisplay.attach() already

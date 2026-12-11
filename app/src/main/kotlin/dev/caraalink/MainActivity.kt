@@ -1,8 +1,6 @@
 package dev.caraalink
 
 import android.content.Intent
-import android.hardware.usb.UsbAccessory
-import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -77,7 +75,6 @@ class MainActivity : ComponentActivity() {
         dev.caraalink.diagnostics.CrashMarker.consumeLastCrash(this)?.let { summary ->
             Toast.makeText(this, "Restarted after a crash: $summary", Toast.LENGTH_LONG).show()
         }
-        maybeAutoStartOnAttach(intent)
         // The system forgets which device it was watching across a reboot or a reinstall.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             runCatching { dev.caraalink.wireless.CarCompanion.observeAssociated(this) }
@@ -191,23 +188,10 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "AA TLS receiver: ${mode.name}/${role.name}", Toast.LENGTH_SHORT).show()
     }
 
-    private fun maybeAutoStartOnAttach(intent: Intent?) {
-        if (intent?.action != UsbManager.ACTION_USB_ACCESSORY_ATTACHED) return
-        @Suppress("DEPRECATION")
-        val accessory = intent.getParcelableExtra<UsbAccessory>(UsbManager.EXTRA_ACCESSORY) ?: return
-        Log.i(TAG, "maybeAutoStartOnAttach: launched via attach intent, starting car session")
-        val serviceIntent = Intent(this, UsbLinkForegroundService::class.java)
-            .setAction(UsbLinkForegroundService.ACTION_START_SESSION)
-            .putExtra(UsbManager.EXTRA_ACCESSORY, accessory)
-        startForegroundService(serviceIntent)
-    }
-
-    // When the app is already running, picking it in the USB chooser delivers
-    // the attach intent here instead of onCreate.
     override fun onStart() {
         super.onStart()
-        // Opening the app connects to the remembered car; the cable and a running attempt both win.
-        // Without Nearby devices the scan can only fail; Home's Connect without a cable asks for it instead.
+        // Opening the app connects to the remembered car, unless an attempt is already running.
+        // Without Nearby devices the scan can only fail; Home's Connect button asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (canScan && dev.caraalink.ui.shouldAutoConnect(dev.caraalink.connection.ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
             dev.caraalink.ui.startWireless(this)
@@ -229,7 +213,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         Log.i(TAG, "onNewIntent: action=${intent.action}")
-        maybeAutoStartOnAttach(intent)
         maybeStartAaTls(intent)
     }
 

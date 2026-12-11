@@ -46,32 +46,11 @@ class AaCarPresentation(
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
     /** Leaves Android Auto altogether, back to the status screen. */
     private val onMenu: () -> Unit,
-    /** True while the streaming page covers Android Auto, so its video can be paused. */
-    private val onStreamMode: (Boolean) -> Unit,
-    /** The page the streaming layer opens the first time it is shown. */
-    private val webUrl: String,
-    /** The session's one streaming page, lent by [CarDisplay]; this screen does not own it. */
-    private val webLayer: CarWebLayer,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
-    private lateinit var swapKey: TextView
-    private lateinit var backKey: TextView
-    private lateinit var aaArea: FrameLayout
-    private var welcome: View? = null
-    private var chosen = false
-    private var navBanner: View? = null
-    private var navTitle: TextView? = null
-    private var navDetail: TextView? = null
-    private var navIcon: android.widget.ImageView? = null
-    private val onNavHint: (dev.caraalink.nav.CarNavHints.Hint?) -> Unit = { hint ->
-        // Arrives on whichever thread the listener service happens to be on.
-        navBanner?.post { showNavHint(hint) }
-    }
-
-    /** True while the streaming page covers Android Auto, which keeps its session underneath. */
-    val onWeb: Boolean get() = webLayer.visibility == View.VISIBLE
+    private lateinit var exitKey: TextView
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,9 +58,15 @@ class AaCarPresentation(
         val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
         val area = FrameLayout(context)
         val texture = TextureView(context)
-        // The handshake takes a few seconds anyway, so the wait is spent asking what the driver
-        // wants rather than showing a bare label. It stays until one of the two is chosen.
-        val starting = buildWelcome().also { welcome = it }
+        // The handshake takes a few seconds; say so rather than showing black until the first
+        // frame lands.
+        val starting = TextView(context).apply {
+            setText(dev.caraalink.R.string.car_starting)
+            textSize = 30f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF070B0E.toInt())
+        }
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 st.setDefaultBufferSize(videoWidth, videoHeight)
@@ -95,9 +80,7 @@ class AaCarPresentation(
                 return true
             }
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
-                // Only a choice takes this down. Hiding it on Android Auto's first frame is what
-                // made it flash up and vanish before it could be read, let alone used.
-                if (chosen && starting.visibility != View.GONE) starting.visibility = View.GONE
+                if (starting.visibility != View.GONE) starting.visibility = View.GONE
             }
         }
         // Multi-touch (pinch/rotate): AA's TouchEvent.touch_location is a
@@ -186,28 +169,11 @@ class AaCarPresentation(
                 texture.post { texture.layoutParams = lp }
             }
         }
-        aaArea = area
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(starting, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // The streaming page sits on top of Android Auto rather than in place of it, so switching
-        // costs nothing: nothing is dismissed and no session restarts. What used to make this
-        // stutter was leaving Android Auto's video running underneath -- decoded and composited
-        // for nobody. Now the texture is hidden and its frames are dropped while this is up.
-        webLayer.visibility = View.GONE
-        root.addView(webLayer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        // Above the page but out of the switch keys' corner: the next turn is worth seeing even
-        // when the map it came from is the thing being covered up.
-        root.addView(
-            buildNavBanner(),
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END,
-            ).apply { topMargin = dp(12); marginEnd = dp(12) },
-        )
-
-        // Always on screen, and added last so it stays above the streaming page too.
+        // Always on screen, and added last so nothing covers it.
         root.addView(buildSwitcher(), FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START,
         ).apply {
@@ -218,184 +184,17 @@ class AaCarPresentation(
         setContentView(root)
     }
 
-    /**
-     * The next turn, shown only while the page covers the map it came from. Android Auto's own
-     * screen already draws this better than we can, so over Android Auto it stays hidden.
-     */
-    private fun buildNavBanner(): View {
-        val row = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(20), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xE60F141A.toInt())
-                cornerRadius = dp(16).toFloat()
-            }
-            visibility = View.GONE
-        }
-        navIcon = android.widget.ImageView(context).apply { setColorFilter(Color.WHITE) }
-        row.addView(navIcon, android.widget.LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(14) })
-        val column = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-        }
-        navTitle = TextView(context).apply {
-            textSize = 26f
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        navDetail = TextView(context).apply {
-            textSize = 20f
-            setTextColor(0xFF9FB2BD.toInt())
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        column.addView(navTitle)
-        column.addView(navDetail)
-        // Wide enough for a street name, short enough to leave the page usable.
-        row.addView(column, android.widget.LinearLayout.LayoutParams(dp(420), ViewGroup.LayoutParams.WRAP_CONTENT))
-        navBanner = row
-        return row
-    }
 
-    private fun showNavHint(hint: dev.caraalink.nav.CarNavHints.Hint?) {
-        val row = navBanner ?: return
-        if (hint == null || !onWeb) {
-            row.visibility = View.GONE
-            return
-        }
-        navTitle?.text = hint.title
-        navDetail?.text = hint.detail.orEmpty()
-        navDetail?.visibility = if (hint.detail.isNullOrEmpty()) View.GONE else View.VISIBLE
-        navIcon?.setImageDrawable(hint.icon)
-        navIcon?.visibility = if (hint.icon == null) View.GONE else View.VISIBLE
-        row.visibility = View.VISIBLE
-    }
 
-    override fun onStart() {
-        super.onStart()
-        if (dev.caraalink.nav.CarNavHints.enabled(context)) dev.caraalink.nav.CarNavHints.watch(onNavHint)
-    }
-
-    override fun onStop() {
-        dev.caraalink.nav.CarNavHints.unwatch(onNavHint)
-        super.onStop()
-    }
-
-    /** The screen shown while the session comes up: pick where to start. */
-    private fun buildWelcome(): View {
-        val column = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(0xFF070B0E.toInt())
-        }
-        column.addView(TextView(context).apply {
-            setText(dev.caraalink.R.string.car_welcome)
-            textSize = 34f
-            setTextColor(0xFF9FB2BD.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(28))
-        })
-        // Side by side: the car screen is wide and short, so that is the shape that fits it.
-        val row = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_navigation, dev.caraalink.R.drawable.ic_navigation_arrow) { stayOnAa() })
-        row.addView(welcomeKey(dev.caraalink.R.string.car_tab_stream, dev.caraalink.R.drawable.ic_play_circle) { goToStream() })
-        column.addView(row, android.widget.LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginStart = dp(32); marginEnd = dp(32) })
-        return column
-    }
-
-    /**
-     * Sized for the panel it is actually drawn on. The car display runs at about 156 dpi, so a
-     * density-independent pixel here is very nearly a real one: the dp(56) icons that looked
-     * right on paper came out 56 px across on a 1024 px screen, which is why these read as
-     * specks in the car. Everything on this screen is now sized for a glance from the driver's
-     * seat at a screen an arm's length away.
-     */
-    private fun welcomeKey(label: Int, icon: Int, onTap: () -> Unit) = TextView(context).apply {
-        setText(label)
-        textSize = 40f
-        setTextColor(Color.WHITE)
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        maxLines = 1
-        setPadding(dp(24), dp(36), dp(24), dp(36))
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(IDLE)
-            cornerRadius = dp(24).toFloat()
-        }
-        context.getDrawable(icon)?.let {
-            it.setBounds(0, 0, dp(112), dp(112))
-            setCompoundDrawables(it, null, null, null)
-            compoundDrawablePadding = dp(20)
-        }
-        isClickable = true
-        // Equal halves of the row rather than each shrunk to its own text.
-        layoutParams = android.widget.LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
-        ).apply { marginStart = dp(12); marginEnd = dp(12) }
-        setOnClickListener { onTap() }
-    }
-
-    /** The welcome screen has done its job once either option is picked. */
-    private fun welcomeDone() {
-        chosen = true
-        welcome?.visibility = View.GONE
-    }
-
-    /** Stays on Android Auto; only takes the chooser down. */
-    private fun stayOnAa() = welcomeDone()
-
-    /** Straight into the streaming page, with Android Auto left running underneath it. */
-    private fun goToStream() {
-        welcomeDone()
-        showWeb()
-    }
-
-    /** Puts the streaming page over Android Auto, whose session keeps running underneath. */
-    fun showWeb() {
-        webLayer.open(webUrl)
-        webLayer.visibility = View.VISIBLE
-        webLayer.refit()
-        // Hidden rather than removed: the TextureView keeps its surface, so Android Auto has
-        // somewhere to decode to the moment it is wanted again.
-        aaArea.visibility = View.INVISIBLE
-        backKey.visibility = View.VISIBLE
-        showNavHint(dev.caraalink.nav.CarNavHints.current)
-        onStreamMode(true)
-    }
-
-    /** Uncovers Android Auto. The page stays loaded, signed in and where it was left. */
-    fun showAa() {
-        webLayer.visibility = View.GONE
-        webLayer.onHidden()
-        aaArea.visibility = View.VISIBLE
-        backKey.visibility = View.GONE
-        navBanner?.visibility = View.GONE
-        onStreamMode(false)
-    }
-
-    /** Back inside the page. False when it has nowhere to go, so the caller can uncover Android Auto. */
-    fun webBack(): Boolean = webLayer.goBack()
-
-    /** The swap button: one tap between the two, a long press out of Android Auto entirely. */
+    /** The one key on this screen: out of Android Auto, back to the status screen. */
     private fun buildSwitcher(): View {
         val row = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // U+21C4: the two reversed arrows that mean "swap".
-        swapKey = switchKey("\u21C4", 44f) { if (onWeb) showAa() else showWeb() }
-        swapKey.setOnLongClickListener { onMenu(); true }
-        backKey = switchKey("\u2190", 44f) { if (!webBack()) showAa() }
-        backKey.visibility = View.GONE
-        row.addView(swapKey)
-        row.addView(backKey)
+        // U+2715: a plain close, now that there is nothing left to switch between.
+        exitKey = switchKey("\u2715", 44f) { onMenu() }
+        row.addView(exitKey)
         return row
     }
 
