@@ -36,6 +36,26 @@ class CarDisplay(
     @Volatile var screen = CarScreen.STARTING
         private set
     private var touchDownAt = 0L
+    fun attach(surface: Surface, w: Int, h: Int) = main.post {
+        val dpi = (minOf(w, h) / 720f * 213).toInt().coerceIn(120, 320)
+        val existing = carDisplay
+        if (existing == null) {
+            val dm = context.getSystemService(DisplayManager::class.java)
+            carDisplay = dm.createVirtualDisplay("CarAALink", w, h, dpi, surface, 0)
+            if (carDisplay == null) logger.log("createVirtualDisplay returned null -- the car gets no picture")
+        } else {
+            existing.resize(w, h, dpi)
+            existing.surface = surface
+        }
+        showCurrent()
+    }
+
+    fun showStatus(screen: CarScreen) = main.post {
+        this.screen = screen
+        mode = Mode.STATUS
+        showCurrent()
+    }
+
     /**
      * Shows a live Android Auto session at [videoWidth]x[videoHeight] (the
      * resolution actually negotiated with the phone -- see
