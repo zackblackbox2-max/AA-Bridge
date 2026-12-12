@@ -105,6 +105,17 @@ object AppSettings {
 
 
     /**
+     * What the ACL broadcasts last said about the chosen car: connected, not connected, or null
+     * when neither has been heard since the app was installed. Null means unknown, never no.
+     */
+    fun carBtConnected(context: Context): Boolean? =
+        if (prefs(context).contains("car_bt_connected")) prefs(context).getBoolean("car_bt_connected", false) else null
+
+    fun setCarBtConnected(context: Context, connected: Boolean) {
+        prefs(context).edit().putBoolean("car_bt_connected", connected).apply()
+    }
+
+    /**
      * Whether Android Auto is told the car is unrestricted. Off, no driving status is sent at all
      * and Android Auto assumes the car is moving, which is what blocks its settings and the
      * "Go to phone" step of its own first-run screens.

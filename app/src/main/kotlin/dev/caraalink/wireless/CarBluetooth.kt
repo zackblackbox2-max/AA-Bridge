@@ -77,13 +77,22 @@ object CarBluetooth {
     /**
      * Whether the car's Bluetooth is connected to the phone right now.
      *
-     * Null when it cannot be told -- no car chosen, Bluetooth off, the Connect permission not
-     * granted, or the profile proxy not answering in time. Null is not "no": a check of mine
-     * being wrong must never be what stops the app connecting, so callers treat it as a yes.
+     * Null when it cannot be told -- no car chosen, the Connect permission not granted, no
+     * adapter. Null is not "no": callers treat it as a yes, because a wrong no here is what
+     * stops the app connecting at all.
+     *
+     * The first version of this asked for a profile proxy and waited on a latch for the answer.
+     * The proxy replies on the main thread's looper, which is the thread that was waiting, so it
+     * could never arrive: every call blocked for its whole timeout and then reported the car
+     * absent. It refused every search, including the one a second after the receiver had logged
+     * the car connecting. Nothing here may block now.
      */
     @SuppressLint("MissingPermission")
     fun carConnected(context: Context): Boolean? {
         val car = AppSettings.carBluetooth(context) ?: CarCompanion.associated(context) ?: return null
+        // What the ACL broadcasts told us about this exact device. They are the same events that
+        // start and stop a search, so when they have spoken they are the best answer there is.
+        AppSettings.carBtConnected(context)?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -91,34 +100,12 @@ object CarBluetooth {
         }
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         if (!adapter.isEnabled) return false
-        // A2DP and headset are the profiles a car kit joins; either one up means the driver is in it.
-        for (profile in intArrayOf(android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET)) {
-            val connected = connectedOn(context, adapter, profile) ?: continue
-            if (connected.any { it.address.equals(car.address, ignoreCase = true) }) return true
+        // Synchronous and proxy-free. It answers for the adapter rather than for one device, so a
+        // different headset counts as a yes -- a wasted scan, which is the harmless direction.
+        return intArrayOf(android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET).any {
+            runCatching { adapter.getProfileConnectionState(it) }.getOrNull() ==
+                android.bluetooth.BluetoothProfile.STATE_CONNECTED
         }
-        return false
-    }
-
-    /** The proxy arrives on a callback, so this waits briefly for it rather than guessing. */
-    @SuppressLint("MissingPermission")
-    private fun connectedOn(
-        context: Context,
-        adapter: android.bluetooth.BluetoothAdapter,
-        profile: Int,
-    ): List<BluetoothDevice>? {
-        val done = java.util.concurrent.CountDownLatch(1)
-        val found = java.util.concurrent.atomic.AtomicReference<List<BluetoothDevice>?>(null)
-        val listener = object : android.bluetooth.BluetoothProfile.ServiceListener {
-            override fun onServiceConnected(p: Int, proxy: android.bluetooth.BluetoothProfile) {
-                found.set(runCatching { proxy.connectedDevices }.getOrNull())
-                runCatching { adapter.closeProfileProxy(p, proxy) }
-                done.countDown()
-            }
-            override fun onServiceDisconnected(p: Int) = done.countDown()
-        }
-        if (!runCatching { adapter.getProfileProxy(context, listener, profile) }.getOrDefault(false)) return null
-        runCatching { done.await(600, java.util.concurrent.TimeUnit.MILLISECONDS) }
-        return found.get()
     }
 
     /**
@@ -218,9 +205,13 @@ class CarBluetoothReceiver : BroadcastReceiver() {
             ?: return
         if (!connected) {
             // Only our own car: every other device disconnects all day and is none of our business.
-            if (car.address.equals(device?.address, ignoreCase = true)) CarBluetooth.stopSearch(context)
+            if (car.address.equals(device?.address, ignoreCase = true)) {
+                AppSettings.setCarBtConnected(context, false)
+                CarBluetooth.stopSearch(context)
+            }
             return
         }
+        if (car.address.equals(device?.address, ignoreCase = true)) AppSettings.setCarBtConnected(context, true)
         val wirelessCar = AppSettings.wirelessCar(context)
         val canScan = context.checkSelfPermission(NEARBY_PERMISSION) == PackageManager.PERMISSION_GRANTED
         val snapshot = ConnectionStateHolder.snapshot

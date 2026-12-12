@@ -18,6 +18,7 @@ class CarCompanionService : CompanionDeviceService() {
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
         val name = associationInfo.displayName?.toString() ?: associationInfo.deviceMacAddress?.toString() ?: "car"
         DiagnosticLogger(this, "wireless").log("companion: '$name' appeared")
+        dev.caraalink.settings.AppSettings.setCarBtConnected(this, true)
         CarBluetooth.startSearch(this, name)
     }
 
@@ -27,6 +28,7 @@ class CarCompanionService : CompanionDeviceService() {
         // already streaming is left alone -- the link's own reconnect window covers a car that
         // drops out briefly, which happens often enough while parked.
         DiagnosticLogger(this, "wireless").log("companion: device disappeared")
+        dev.caraalink.settings.AppSettings.setCarBtConnected(this, false)
         CarBluetooth.stopSearch(this)
     }
 }

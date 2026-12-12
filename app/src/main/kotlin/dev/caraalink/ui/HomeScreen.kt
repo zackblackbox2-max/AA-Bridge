@@ -110,10 +110,14 @@ fun BrandBar(modifier: Modifier = Modifier) {
 }
 
 /** Starts the wireless search: the remembered car, or [address] when the driver picked one. */
-fun startWireless(context: Context, address: String? = null, name: String? = null) {
+/**
+ * [quiet] for the automatic attempt on opening the app: that one is nobody's doing, so a car
+ * that is not there is not news. A tap is, which is why the button says why nothing happened.
+ */
+fun startWireless(context: Context, address: String? = null, name: String? = null, quiet: Boolean = false) {
     // The service refuses this anyway; saying so here is what stops the button looking broken.
     if (dev.caraalink.wireless.CarBluetooth.carConnected(context) == false) {
-        Toast.makeText(context, R.string.home_car_bt_off, Toast.LENGTH_LONG).show()
+        if (!quiet) Toast.makeText(context, R.string.home_car_bt_off, Toast.LENGTH_LONG).show()
         return
     }
     val intent = Intent(context, UsbLinkForegroundService::class.java).setAction(UsbLinkForegroundService.ACTION_START_WIRELESS)

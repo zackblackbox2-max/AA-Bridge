@@ -194,7 +194,7 @@ class MainActivity : ComponentActivity() {
         // Without Nearby devices the scan can only fail; Home's Connect button asks for it instead.
         val canScan = checkSelfPermission(dev.caraalink.ui.NEARBY_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (canScan && dev.caraalink.ui.shouldAutoConnect(dev.caraalink.connection.ConnectionStateHolder.snapshot, AppSettings.wirelessCar(this) != null)) {
-            dev.caraalink.ui.startWireless(this)
+            dev.caraalink.ui.startWireless(this, quiet = true)
         }
     }
 

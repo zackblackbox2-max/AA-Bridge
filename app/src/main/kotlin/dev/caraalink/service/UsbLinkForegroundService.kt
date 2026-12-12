@@ -162,7 +162,7 @@ class UsbLinkForegroundService : Service() {
                 // that stops the app connecting at all, which is worse than a wasted scan.
                 if (dev.caraalink.wireless.CarBluetooth.carConnected(this) == false) {
                     wirelessLog.log("not searching: the car's Bluetooth is not connected")
-                    if (!foregroundStarted) stopSelf()
+                    standDown()
                 } else {
                     beginWireless(target, auto = intent.getBooleanExtra(EXTRA_AUTO, false))
                 }
@@ -171,7 +171,7 @@ class UsbLinkForegroundService : Service() {
                 // The app is on screen now, so Android grants the microphone and location types it
                 // refused to a start from the background.
                 // A service this intent created has no link to refresh; one between reconnects still does.
-                if (!foregroundStarted) stopSelf() else runCatching { startForegroundWithMic() }
+                if (!foregroundStarted) standDown() else runCatching { startForegroundWithMic() }
             }
             ACTION_STOP_WIRELESS_SEARCH -> {
                 // The car's Bluetooth has gone, so the car has gone. A search that has not reached
@@ -356,6 +356,25 @@ class UsbLinkForegroundService : Service() {
         }
         startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
         foregroundStarted = true
+    }
+
+    /**
+     * Stops a service that has been started but has no work to do.
+     *
+     * startForegroundService promises Android that startForeground follows within a few seconds,
+     * and a plain stopSelf does not discharge that promise: the system kills the process with
+     * ForegroundServiceDidNotStartInTimeException, which is what the Bluetooth gate did on every
+     * refusal. Going foreground for an instant and stopping immediately keeps the promise. The
+     * notification is posted and torn down in the same breath, so nothing is seen.
+     */
+    private fun standDown() {
+        if (!foregroundStarted) {
+            runCatching { startForegroundWithMic() }
+                .onFailure { Log.w(TAG, "standDown: startForeground refused", it) }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        foregroundStarted = false
+        stopSelf()
     }
 
     private fun needsLocationForWifiDirect() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
