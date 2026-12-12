@@ -18,14 +18,13 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import dev.caraalink.R
 
-enum class CarScreen { WAITING, STARTING, NOT_RESPONDING, CLOSED }
+enum class CarScreen { WAITING, STARTING, NOT_RESPONDING }
 
 /** Full-screen car message shown whenever Android Auto isn't on the car screen. */
 class CarStatusPresentation(
     context: Context,
     display: Display,
     private val screen: CarScreen,
-    private val onOpenAa: () -> Unit,
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,18 +34,14 @@ class CarStatusPresentation(
             gravity = Gravity.CENTER
             setPadding(dp(48), dp(32), dp(48), dp(32))
         }
-        // Nothing above the buttons once Android Auto has closed; the two marks speak for themselves.
-        if (screen != CarScreen.CLOSED) {
-            val title = when (screen) {
-                CarScreen.WAITING -> R.string.car_waiting_title
-                CarScreen.STARTING -> R.string.car_starting
-                CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
-                CarScreen.CLOSED -> R.string.car_closed_title
-            }
-            // Amber when the driver has to act, as on the phone.
-            val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
-            column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
+        val title = when (screen) {
+            CarScreen.WAITING -> R.string.car_waiting_title
+            CarScreen.STARTING -> R.string.car_starting
+            CarScreen.NOT_RESPONDING -> R.string.car_not_responding_title
         }
+        // Amber when the driver has to act, as on the phone.
+        val needsDriver = screen == CarScreen.WAITING || screen == CarScreen.NOT_RESPONDING
+        column.addView(text(title, 30f, if (needsDriver) AMBER else TEXT, bold = true))
         when (screen) {
             CarScreen.WAITING -> {
                 column.addView(text(R.string.car_waiting_body, 18f, MUTED))
@@ -60,7 +55,6 @@ class CarStatusPresentation(
                 ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT) },
                 spaced(dp(48), dp(48)),
             )
-            CarScreen.CLOSED -> column.addView(openButton(), spaced())
         }
         setContentView(FrameLayout(context).apply {
             setBackgroundColor(BACKGROUND)
@@ -103,27 +97,6 @@ class CarStatusPresentation(
         textSize = 20f
         setTextColor(MUTED)
         setPadding(dp(12), 0, dp(12), 0)
-    }
-
-    /** Our own mark rather than the installed app's icon. */
-    private fun withIcon(view: TextView, icon: Int) {
-        val drawable = context.getDrawable(icon) ?: return
-        val size = dp(32)
-        drawable.setBounds(0, 0, size, size)
-        view.setCompoundDrawables(drawable, null, null, null)
-        view.compoundDrawablePadding = dp(16)
-    }
-
-    private fun openButton() = TextView(context).apply {
-        setText(R.string.car_open_aa)
-        textSize = 22f
-        setTextColor(Color.WHITE)
-        typeface = Typeface.DEFAULT_BOLD
-        setPadding(dp(40), dp(18), dp(40), dp(18))
-        background = GradientDrawable().apply { setColor(BRAND); cornerRadius = dp(40).toFloat() }
-        isClickable = true
-        withIcon(this, R.drawable.ic_navigation_arrow)
-        setOnClickListener { onOpenAa() }
     }
 
     private fun spaced(width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, top: Int = dp(16)) =

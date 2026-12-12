@@ -75,6 +75,53 @@ object CarBluetooth {
     }
 
     /**
+     * Whether the car's Bluetooth is connected to the phone right now.
+     *
+     * Null when it cannot be told -- no car chosen, Bluetooth off, the Connect permission not
+     * granted, or the profile proxy not answering in time. Null is not "no": a check of mine
+     * being wrong must never be what stops the app connecting, so callers treat it as a yes.
+     */
+    @SuppressLint("MissingPermission")
+    fun carConnected(context: Context): Boolean? {
+        val car = AppSettings.carBluetooth(context) ?: CarCompanion.associated(context) ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+        if (!adapter.isEnabled) return false
+        // A2DP and headset are the profiles a car kit joins; either one up means the driver is in it.
+        for (profile in intArrayOf(android.bluetooth.BluetoothProfile.A2DP, android.bluetooth.BluetoothProfile.HEADSET)) {
+            val connected = connectedOn(context, adapter, profile) ?: continue
+            if (connected.any { it.address.equals(car.address, ignoreCase = true) }) return true
+        }
+        return false
+    }
+
+    /** The proxy arrives on a callback, so this waits briefly for it rather than guessing. */
+    @SuppressLint("MissingPermission")
+    private fun connectedOn(
+        context: Context,
+        adapter: android.bluetooth.BluetoothAdapter,
+        profile: Int,
+    ): List<BluetoothDevice>? {
+        val done = java.util.concurrent.CountDownLatch(1)
+        val found = java.util.concurrent.atomic.AtomicReference<List<BluetoothDevice>?>(null)
+        val listener = object : android.bluetooth.BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(p: Int, proxy: android.bluetooth.BluetoothProfile) {
+                found.set(runCatching { proxy.connectedDevices }.getOrNull())
+                runCatching { adapter.closeProfileProxy(p, proxy) }
+                done.countDown()
+            }
+            override fun onServiceDisconnected(p: Int) = done.countDown()
+        }
+        if (!runCatching { adapter.getProfileProxy(context, listener, profile) }.getOrDefault(false)) return null
+        runCatching { done.await(600, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return found.get()
+    }
+
+    /**
      * Tells a running service to give up a search that has not reached the car. Started only if
      * the service is already up: nothing is woken to be told to stop.
      */

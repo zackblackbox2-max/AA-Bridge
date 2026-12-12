@@ -5,8 +5,6 @@
     <string name="car_starting">جارٍ تشغيل Android Auto…</string>
     <string name="car_not_responding_title">Android Auto لا يستجيب</string>
     <string name="car_not_responding_body">على هاتفك، افتح Android Auto، واضغط ⋮، ثم Stop head unit server، ثم Start head unit server.</string>
-    <string name="car_closed_title">تم إغلاق Android Auto</string>
-    <string name="car_open_aa">افتح Android Auto</string>
     <string name="notif_needs_tap_title">Android Auto يحتاج لضغطة منك</string>
     <string name="notif_needs_tap_text">سيارتك متصلة. اضغط هنا، ثم ⋮ ← Start head unit server.</string>
     <string name="notif_not_responding_title">Android Auto لا يستجيب</string>
@@ -14,6 +12,7 @@
     <string name="notif_open_aa">افتح Android Auto</string>
     <string name="home_ready_title">جاهز للقيادة</string>
     <string name="home_ready_body">وصّل الكابل بالسيارة، أو اتصل لاسلكيًا.</string>
+    <string name="home_car_bt_off">شغّل السيارة أولاً. يبدأ الاتصال تلقائياً بمجرد اتصال البلوتوث.</string>
     <string name="home_connect_wireless">الاتصال بدون كابل</string>
     <string name="home_searching_body">جارٍ البحث عن سيارتك… اترك شاشة السيارة تعمل.</string>
     <string name="home_use_another_car">استخدام سيارة أخرى</string>

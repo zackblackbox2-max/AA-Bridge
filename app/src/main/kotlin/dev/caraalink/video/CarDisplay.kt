@@ -20,9 +20,6 @@ import android.view.WindowManager
  */
 class CarDisplay(
     private val context: Context,
-    private val onOpenAa: () -> Unit,
-    /** The close key on the Android Auto screen: leave it, back to the status screen. */
-    private val onMenu: () -> Unit = {},
 ) {
     enum class Mode { STATUS, AA }
 
@@ -92,7 +89,7 @@ class CarDisplay(
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    CarStatusPresentation(context, display, screen)
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {
@@ -108,7 +105,6 @@ class CarDisplay(
             context, display, w, h, wm, hm,
             onSurface = { s -> aaOnSurface?.invoke(s) },
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
-            onMenu = onMenu,
         )
     }
 

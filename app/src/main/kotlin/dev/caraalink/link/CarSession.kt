@@ -35,19 +35,7 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(
-        context,
-        onOpenAa = { openAndroidAuto() },
-        // A method, not a lambda over `display`: the property is still being built here.
-        onMenu = { closeAa() },
-    )
-
-    /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
-    private fun closeAa() {
-        aaWatchdog.removeCallbacksAndMessages(null)
-        dev.caraalink.aa.AaSessionProbe.active?.stop()
-        display.showStatus(CarScreen.CLOSED)
-    }
+    private val display = CarDisplay(context)
 
     @Volatile private var released = false
 
@@ -290,10 +278,12 @@ class CarSession(
             val probe = dev.caraalink.aa.AaSessionProbe.active
             if (display.mode == CarDisplay.Mode.AA) {
                 if (probe == null) {
-                    // Session ended on its own (AA's Exit sends SHUTDOWN_REQUEST); don't leave a frozen frame up.
-                    logger.log("AA watchdog: session ended on its own -- showing Closed")
+                    // Session ended on its own (AA's Exit sends SHUTDOWN_REQUEST); don't leave a frozen
+                    // frame up. Nothing on the car screen can reopen it now, so open it again here.
+                    logger.log("AA watchdog: session ended on its own -- reopening")
                     watchdogRestartStreak = 0
-                    display.showStatus(CarScreen.CLOSED)
+                    display.showStatus(CarScreen.STARTING)
+                    openAndroidAuto()
                 } else {
                     val staleMs = System.currentTimeMillis() - probe.lastVideoFrameAt
                     if (probe.isConnectionActive) inactiveSince = 0L
@@ -466,8 +456,8 @@ class CarSession(
 
     override fun onKey(key: Int) {
         logger.log("car key $key")
+        // Home and Back used to leave Android Auto; there is nothing to leave to any more.
         if (key != MirrorControlChannel.KEY_HOME && key != MirrorControlChannel.KEY_BACK) return
-        closeAa()
     }
 
     override fun onDataStreamOpen(stream: MirrorStream) {
@@ -599,8 +589,7 @@ class CarSession(
 
 
         /** Automatic reopens (restarts, retries, polls) must not undo an unplug or a deliberate exit. */
-        internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean =
-            !released && screen != CarScreen.CLOSED
+        internal fun mayAutoOpenAa(released: Boolean, screen: CarScreen): Boolean = !released
 
         /** Reconnect backoff that long means Android Auto's server is gone, not just restarting. */
         internal fun lostServer(connectionActive: Boolean, inactiveForMs: Long): Boolean =

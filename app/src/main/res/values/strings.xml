@@ -7,8 +7,6 @@
     <string name="car_starting">Starting Android Auto…</string>
     <string name="car_not_responding_title">Android Auto isn\'t responding</string>
     <string name="car_not_responding_body">On your phone, open Android Auto, tap ⋮, Stop head unit server, then Start head unit server.</string>
-    <string name="car_closed_title">Android Auto is closed</string>
-    <string name="car_open_aa">Open Android Auto</string>
     <string name="menu_start_server" translatable="false">Start head unit server</string>
     <string name="menu_stop_server" translatable="false">Stop head unit server</string>
     <string name="notif_channel" translatable="false">Android Auto</string>
@@ -20,6 +18,7 @@
     <string name="home_ready_title">Ready to drive</string>
     <string name="home_ready_body">Plug into the car, or go wireless.</string>
     <string name="home_connect_wireless">Connect to the car</string>
+    <string name="home_car_bt_off">Turn the car on first. Connecting starts by itself once its Bluetooth joins.</string>
     <string name="home_searching_body">Looking for your car… Keep the car screen on.</string>
     <string name="home_use_another_car">Use another car</string>
     <string name="home_connecting_title">Connecting…</string>

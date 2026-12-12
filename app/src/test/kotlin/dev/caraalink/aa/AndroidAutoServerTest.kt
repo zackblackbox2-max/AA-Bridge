@@ -8,8 +8,8 @@ import org.junit.Test
 class AndroidAutoServerTest {
 
     @Test
-    fun closedNeverAutoOpens() {
-        assertFalse(AndroidAutoServer.shouldAutoOpen(CarScreen.CLOSED, serverRunning = true))
+    fun startingDoesNotReopenOverItself() {
+        assertFalse(AndroidAutoServer.shouldAutoOpen(CarScreen.STARTING, serverRunning = true))
     }
 
     @Test

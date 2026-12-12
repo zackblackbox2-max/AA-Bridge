@@ -44,13 +44,10 @@ class AaCarPresentation(
     private val heightMargin: Int = 0,
     private val onSurface: (Surface?) -> Unit,
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
-    /** Leaves Android Auto altogether, back to the status screen. */
-    private val onMenu: () -> Unit,
 ) : Presentation(context, display) {
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
-    private lateinit var exitKey: TextView
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -173,50 +170,10 @@ class AaCarPresentation(
         root.addView(starting, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
 
-        // Always on screen, and added last so nothing covers it.
-        root.addView(buildSwitcher(), FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START,
-        ).apply {
-            topMargin = dp(12)
-            marginStart = dp(12)
-        })
-        dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
     }
 
 
-
-    /** The one key on this screen: out of Android Auto, back to the status screen. */
-    private fun buildSwitcher(): View {
-        val row = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        // U+2715: a plain close, now that there is nothing left to switch between.
-        exitKey = switchKey("\u2715", 44f) { onMenu() }
-        row.addView(exitKey)
-        return row
-    }
-
-
-    private fun switchKey(label: String, size: Float, onTap: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = size
-        setTextColor(Color.WHITE)
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        // Sized for a glance and a thumb at arm's length, not for a phone held in the hand.
-        setPadding(dp(32), dp(16), dp(32), dp(16))
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(IDLE)
-            cornerRadius = dp(16).toFloat()
-        }
-        isClickable = true
-        layoutParams = android.widget.LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { marginEnd = dp(12) }
-        setOnClickListener { onTap() }
-    }
 
     private fun dp(v: Int) = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics,

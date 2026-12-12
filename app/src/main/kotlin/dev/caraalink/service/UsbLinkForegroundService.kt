@@ -156,7 +156,16 @@ class UsbLinkForegroundService : Service() {
                 val address = intent.getStringExtra(EXTRA_CAR_ADDRESS)
                 val target = address?.let { RememberedCar(intent.getStringExtra(EXTRA_CAR_NAME) ?: it, it) }
                     ?: AppSettings.wirelessCar(this)
-                beginWireless(target, auto = intent.getBooleanExtra(EXTRA_AUTO, false))
+                // The car's Bluetooth is the one cheap, certain sign that the car is there at all.
+                // Without it a search is a Wi-Fi Direct scan every eight seconds against an empty
+                // car park. Unknown counts as connected: a wrong answer here would be the thing
+                // that stops the app connecting at all, which is worse than a wasted scan.
+                if (dev.caraalink.wireless.CarBluetooth.carConnected(this) == false) {
+                    wirelessLog.log("not searching: the car's Bluetooth is not connected")
+                    if (!foregroundStarted) stopSelf()
+                } else {
+                    beginWireless(target, auto = intent.getBooleanExtra(EXTRA_AUTO, false))
+                }
             }
             ACTION_REFRESH_FOREGROUND -> {
                 // The app is on screen now, so Android grants the microphone and location types it
